@@ -1,0 +1,3 @@
+# свои домены — по одному в строке, без http:// и без путей
+example-blocked-site.com
+another-site.org

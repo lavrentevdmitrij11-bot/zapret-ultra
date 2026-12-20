@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZAPRET ULTRA 2.0.0 — инструкция</title>
+<style>
+  body{margin:0;background:#f4f6f9;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1b1f27;line-height:1.6}
+  .wrap{max-width:900px;margin:0 auto;padding:32px 22px 70px}
+  h1{font-size:30px;margin:0 0 4px;letter-spacing:-.5px}
+  .sub{color:#6b7280;font-size:14px;margin-bottom:26px}
+  h2{font-size:20px;margin:34px 0 12px;padding-bottom:8px;border-bottom:2px solid #e5e7eb}
+  .step{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px 18px;margin:12px 0;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  .step .n{display:inline-block;background:#111827;color:#fff;font-weight:700;border-radius:8px;padding:1px 10px;font-size:13px;margin-right:8px;vertical-align:2px}
+  .step .t{font-weight:700;font-size:16px}
+  code{background:#eef1f6;border:1px solid #dfe4ec;border-radius:6px;padding:1px 6px;font-family:Consolas,'Courier New',monospace;font-size:13px;color:#0f172a;white-space:nowrap}
+  .btn{display:inline-block;background:#0f766e;color:#fff;border-radius:8px;padding:2px 9px;font-family:Consolas,monospace;font-size:13px;font-weight:700}
+  ul{margin:8px 0 0 0;padding-left:22px} li{margin:3px 0}
+  .note{background:#fffbeb;border-left:4px solid #f59e0b;padding:10px 14px;border-radius:8px;margin:12px 0;font-size:14px}
+  .ok{background:#ecfdf5;border-left:4px solid #10b981;padding:10px 14px;border-radius:8px;margin:12px 0;font-size:14px}
+  .bad{background:#fef2f2;border-left:4px solid #ef4444;padding:10px 14px;border-radius:8px;margin:12px 0;font-size:14px}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px;background:#fff;border-radius:10px;overflow:hidden}
+  th,td{border:1px solid #e5e7eb;padding:9px 12px;text-align:left;vertical-align:top}
+  th{background:#f0f3f8;font-weight:700}
+  .small{color:#6b7280;font-size:13px}
+  .kbd{font-family:Consolas,monospace;background:#111827;color:#fff;border-radius:6px;padding:1px 7px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>ZAPRET ULTRA 2.0.0 — инструкция</h1>
+<div class="sub">Windows 10/11 · ядро zapret2 (winws2) · обход DPI для YouTube, Discord, Telegram · лицензия MIT</div>
+
+<div class="ok">
+<b>Самое короткое:</b> распаковать в <code>C:\zapret</code> → запустить <code>START.bat</code> → пункт <code>1</code>.
+Не заработало — пункт <code>2</code> (автоподбор). Заработало — пункты <code>3</code> и <code>5</code>, чтобы работало всегда и само.
+</div>
+
+<h2>Шаг 1. Распаковать правильно</h2>
+<div class="step">
+  <span class="n">1</span><span class="t">Папка установки</span>
+  <ul>
+    <li>Путь <b>без русских букв</b>: <code>C:\zapret</code> — идеально.</li>
+    <li><b>Не</b> в OneDrive / облако, <b>не</b> в «Загрузки», если имя пользователя на русском.</li>
+    <li>Устанавливать ничего не нужно — сборка портативная.</li>
+  </ul>
+  <div class="note">Антивирус может предупредить про <code>bin\WinDivert64.sys</code> — это подписанный драйвер перехвата пакетов, без него обход невозможен. Добавьте папку в исключения.</div>
+</div>
+
+<h2>Шаг 2. Включить обход</h2>
+<div class="step">
+  <span class="n">2</span><span class="t">START.bat → 1. Включить обход сейчас</span>
+  <ul>
+    <li>Разрешите запрос администратора (UAC).</li>
+    <li>Запустится универсальная стратегия <code>general (ULTRA MAX).bat</code>: YouTube + Discord + обход по IP.</li>
+    <li>Проверьте: YouTube в 1080p, сайт Discord, Telegram.</li>
+  </ul>
+</div>
+
+<h2>Шаг 3. Если не заработало — автоподбор</h2>
+<div class="step">
+  <span class="n">3</span><span class="t">START.bat → 2. Подобрать под мой провайдер</span>
+  <ul>
+    <li>Переберёт стратегии, замерит доступность <b>и скорость</b>, покажет рейтинг.</li>
+    <li>Победителя запустит по нажатию <span class="kbd">Y</span>.</li>
+    <li>Полный режим (все 31 стратегия) — 15–25 минут, быстрый — 4 минуты.</li>
+  </ul>
+  <div class="note">Ничего не нашлось? Скорее всего блокировка по IP — тогда нужен прокси/VPN, DPI-обход тут бессилен. Проверьте также, что не включён глобальный VPN.</div>
+</div>
+
+<h2>Шаг 4. YouTube: убрать буферизацию и 144p</h2>
+<div class="step">
+  <span class="n">4</span><span class="t">service.bat → 7. YouTube WS → ws-disorder2</span>
+  <ul>
+    <li>Лечит падение качества на googlevideo — главную проблему YouTube у российских провайдеров.</li>
+    <li>Стало хуже? Верните <code>ws-disorder</code> или попробуйте <code>ws-fake</code>.</li>
+    <li>Не помогло вообще — <code>general (ULTRA NOQUIC).bat</code>: YouTube пойдёт по TCP вместо QUIC.</li>
+  </ul>
+</div>
+
+<h2>Шаг 5. Настроить автоматику</h2>
+<div class="step">
+  <span class="n">5</span><span class="t">START.bat → 3. Настроить всё за меня</span>
+  <ul>
+    <li>Secure DNS (DoH) Cloudflare — блокировки по DNS перестают мешать.</li>
+    <li>IPSet — обход по IP-диапазонам (нужно для Discord).</li>
+    <li>Сторожевой таймер — если обход отвалится, поднимется сам.</li>
+    <li>Автозапуск при подключении к Wi-Fi и при входе в Windows.</li>
+  </ul>
+  <div class="ok">Для ноутбука это главный шаг: проснулся, поймал сеть — обход уже работает.</div>
+</div>
+
+<h2>Шаг 6. Поставить в службу</h2>
+<div class="step">
+  <span class="n">6</span><span class="t">START.bat → 5. Поставить в службу</span>
+  <ul>
+    <li>Откроется <code>service.bat</code> → пункт <code>1. Install Service</code>.</li>
+    <li>Выберите ту же стратегию, что победила в автоподборе.</li>
+    <li>Служба <code>zapret</code> стартует вместе с Windows, отдельное окно не нужно.</li>
+  </ul>
+</div>
+
+<h2>Проверка результата</h2>
+<div class="step">
+  <ul>
+    <li><code>SPEEDTEST.bat</code> — скорость канала, страница YouTube, ключевые узлы (зелёные = доступны).</li>
+    <li><code>service.bat → 13. Run Tests</code> — проверка Discord/YouTube/Cloudflare/DNS.</li>
+    <li>YouTube 1080p без остановок, голос в Discord чистый, Telegram без «Обновление…».</li>
+  </ul>
+</div>
+
+<h2>Если что-то не работает</h2>
+<table>
+  <tr><th style="width:36%">Симптом</th><th>Что делать</th></tr>
+  <tr><td>Видео 144p / бесконечная буферизация</td><td><code>service.bat → 7 → ws-disorder2</code>, затем <code>ULTRA NOQUIC</code></td></tr>
+  <tr><td>YouTube не открывается</td><td>Пункт 2 (автоподбор) + <code>TOOLS.bat → 1</code> (DoH)</td></tr>
+  <tr><td>Discord не открывается совсем</td><td><code>service.bat → 9</code> (обновить IPSet) → <code>general (ULTRA MAX).bat</code></td></tr>
+  <tr><td>Голос в Discord «робот»</td><td><code>general (SIMPLE FAKE).bat</code> + <code>service.bat → 4 → udp</code></td></tr>
+  <tr><td>Telegram висит на «Обновление…»</td><td><code>general (ULTRA TELEGRAM).bat</code>, при блокировке по IP — MTProxy</td></tr>
+  <tr><td>Игры лагают, пинг скачет</td><td><code>general (ULTRA FAST).bat</code>, Game Filter = disabled</td></tr>
+  <tr><td>Служба не стартует</td><td><code>service.bat → 12. Run Diagnostics</code> — 15 проверок системы</td></tr>
+  <tr><td>Всё сломалось после экспериментов</td><td><code>TOOLS.bat → 15</code> (бэкап) → <code>service.bat → 1</code></td></tr>
+  <tr><td>Ничего не помогает</td><td>Блокировка по IP или «белые списки» — нужен прокси/VPN</td></tr>
+</table>
+
+<h2>Если хочется понять, что режет провайдер</h2>
+<div class="step">
+  <span class="n">12</span><span class="t">START.bat → 12. Исследование блокировок</span>
+  <div class="d">
+    <p>Скрипт проверяет каждый ключевой узел по шести уровням и выносит вердикт:</p>
+    <table>
+      <tr><th>Уровень</th><th>Что показывает</th></tr>
+      <tr><td>DNS</td><td>совпадает ли ответ локального DNS с ответом Cloudflare 1.1.1.1 (подмена адреса)</td></tr>
+      <tr><td>IP / TCP</td><td>открывается ли порт 443 напрямую по адресу — без участия домена</td></tr>
+      <tr><td>TLS (SNI)</td><td>проходит ли рукопожатие по имени сайта — так ловится SNI-фильтрация</td></tr>
+      <tr><td>HTTP</td><td>отдаёт ли сервер данные по уже установленному TLS-каналу</td></tr>
+      <tr><td>MTU</td><td>проходят ли крупные пакеты (1472 байта) без фрагментации</td></tr>
+    </table>
+    <p><b>Как читать вердикт:</b> «работает» — блокировки нет, тормоза от дросселя скорости;
+      «TLS/SNI режется» — помогает DPI-обход (стратегии ULTRA);
+      «IP недоступен» — блокировка по адресу, DPI-обход бессилен, нужен прокси;
+      «TLS ок, HTTP режется» — режут поток после рукопожатия, помогает YouTube WS.</p>
+    <p>Полный отчёт сохраняется в <code>utils\research-report.txt</code>. Запустите исследование
+      дважды — без обхода и с включённой стратегией: разница покажет эффект.</p>
+  </div>
+</div>
+
+<h2>Чего не делать</h2>
+<div class="bad">
+  <ul>
+    <li><b>Не запускайте две стратегии сразу</b> — winws2 должен быть один.</li>
+    <li>Не ставьте папку в OneDrive — ломается служба.</li>
+    <li>Не включайте одновременно zapret и глобальный VPN — двойная обработка, таймауты.</li>
+    <li>Не трогайте <code>bin\winws2.exe</code> и <code>bin\WinDivert64.sys</code>.</li>
+  </ul>
+</div>
+
+<h2>Файлы</h2>
+<table>
+  <tr><th>Файл</th><th>Зачем</th></tr>
+  <tr><td><code>START.bat</code></td><td>Главное меню — начните с него</td></tr>
+  <tr><td><code>ICONS.bat</code></td><td>Создаёт папку <code>shortcuts\</code> — ярлыки с иконками и запуском от админа</td></tr>
+  <tr><td><code>icons\</code></td><td>40 оригинальных иконок (.ico, 16–256 px), галерея — <code>docs\ICONS.html</code></td></tr>
+  <tr><td><code>AUTO-PICK.bat</code></td><td>Автоподбор стратегии по скорости и доступности</td></tr>
+  <tr><td><code>SPEEDTEST.bat</code></td><td>Замер скорости и проверка узлов</td></tr>
+  <tr><td><code>TOOLS.bat</code></td><td>DoH, тюнинг TCP, сторож, автозапуск, бэкап</td></tr>
+  <tr><td><code>GUI.bat</code></td><td>Графическая панель</td></tr>
+  <tr><td><code>TRAY.bat</code></td><td>Иконка в трее + Ctrl+Alt+Z</td></tr>
+  <tr><td><code>service.bat</code></td><td>Служба, YouTube WS, Game Filter, IPSet, тесты, диагностика</td></tr>
+  <tr><td><code>general*.bat</code></td><td>31 стратегия (7 ULTRA + 24 классических)</td></tr>
+  <tr><td><code>lists\</code></td><td>Домены и IP: обход, исключения, личные списки</td></tr>
+</table>
+
+<p class="small" style="margin-top:26px">
+Сборка распространяется по лицензии MIT на основе проектов zapret2 (bol-van) и zapret-discord-youtube (Flowseal);
+используется WinDivert (LGPLv3, Basil00). Не связано с Discord, Google и Telegram.
+Программа предоставляется «как есть», без гарантий; ответственность за использование — на пользователе.
+</p>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,66 @@
+MIT License
+
+Copyright (c) 2016-2026 bol-van (original "zapret" / "zapret2" core, https://github.com/bol-van/zapret2)
+Copyright (c) 2024-2026 Flowseal (original "zapret-discord-youtube" Windows package, https://github.com/Flowseal/zapret-discord-youtube)
+Copyright (c) 2026 ZAPRET ULTRA contributors (modifications and additions: ULTRA strategies,
+    AUTO-PICK / SPEEDTEST / TOOLS / GUI / watchdog / net-autostart scripts, extended domain
+    lists, Telegram and Rostelecom profiles, documentation)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+
+NOTICE ABOUT THIS DISTRIBUTION (ZAPRET ULTRA)
+
+1. This package is a MODIFIED derivative of the open-source project
+   "zapret-discord-youtube" by Flowseal, which itself packages the binaries of
+   "zapret" / "zapret2" by bol-van. Both upstream projects are licensed under
+   the MIT License (see licenses/ folder).
+
+2. What was changed by ZAPRET ULTRA is documented in README-ULTRA.md
+   (sections 2.1 - 2.7). Modifications are limited to:
+     - new / tuned .bat strategy profiles and .lua helper scripts;
+     - new PowerShell utilities (auto-pick, speedtest, tools, gui, watchdog,
+       net-autostart);
+     - extended domain / IP lists and test targets;
+     - documentation.
+   The binaries in bin/ (winws2.exe, WinDivert64.sys, WinDivert.dll,
+   cygwin1.dll, *.bin fake templates) are redistributed UNMODIFIED.
+
+3. This package is NOT affiliated with, endorsed by, or sponsored by:
+   bol-van, Flowseal, Basil00 (WinDivert), Cygwin, Discord Inc.,
+   Google LLC / YouTube, Telegram Messenger LLP, or any Internet provider.
+
+4. Third-party components carry their own licenses. WinDivert is dual-licensed
+   under LGPLv3 / GPLv2; the full license texts are in licenses/. Cygwin
+   (cygwin1.dll) is covered by the Cygwin license; source code availability is
+   described in licenses/README.md.
+
+5. If you redistribute this package, in whole or in part, you MUST:
+     - keep this LICENSE.txt and the whole licenses/ folder intact;
+     - keep the copyright notices of bol-van and Flowseal;
+     - not misrepresent the origin of the work or claim the upstream authors
+       endorse your build;
+     - provide the license notice for WinDivert (LGPLv3/GPLv2) to your users.
+   You are allowed to sell, bundle or modify this package (MIT allows it), but
+   you must not strip the notices or the license texts.
+
+6. Legal responsibility for HOW this software is used lies with the user.
+   See DISCLAIMER.md. The authors provide "AS IS" software with no warranty and
+   accept no liability for any consequences of use or redistribution.
