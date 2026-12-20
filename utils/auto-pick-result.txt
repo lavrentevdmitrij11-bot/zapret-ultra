@@ -1,7 +1,0 @@
-﻿general (ULTRA ROSTELECOM).bat | 17/20 | 0 Кбит/с | 418 ms | redirector.googlevideo.com rr1---sn-gvbxgn-tt1e.googlevideo.com manifest.googlevideo.com
-general (ULTRA FAST).bat | 17/20 | 0 Кбит/с | 422 ms | redirector.googlevideo.com rr1---sn-gvbxgn-tt1e.googlevideo.com manifest.googlevideo.com
-general (ULTRA AUTO).bat | 17/20 | 0 Кбит/с | 425 ms | redirector.googlevideo.com rr1---sn-gvbxgn-tt1e.googlevideo.com manifest.googlevideo.com
-general (ULTRA NOQUIC).bat | 17/20 | 0 Кбит/с | 426 ms | redirector.googlevideo.com rr1---sn-gvbxgn-tt1e.googlevideo.com manifest.googlevideo.com
-general (ULTRA TELEGRAM).bat | 17/20 | 0 Кбит/с | 494 ms | redirector.googlevideo.com rr1---sn-gvbxgn-tt1e.googlevideo.com manifest.googlevideo.com
-general (ULTRA MAX).bat | 16/20 | 0 Кбит/с | 421 ms | redirector.googlevideo.com rr1---sn-gvbxgn-tt1e.googlevideo.com manifest.googlevideo.com youtubei.googleapis.com
-general (ULTRA).bat | 14/20 | 0 Кбит/с | 446 ms | i.ytimg.com redirector.googlevideo.com www.gstatic.com rr1---sn-gvbxgn-tt1e.googlevideo.com manifest.googlevideo.com youtubei.googleapis.com
