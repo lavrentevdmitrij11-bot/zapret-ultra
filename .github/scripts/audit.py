@@ -30,6 +30,12 @@ import re
 import struct
 import sys
 
+# Консоль Windows-раннера по умолчанию не в UTF-8, и первый же print с кириллицей
+# падает с UnicodeEncodeError. Вывод аудита всегда UTF-8, независимо от локали.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 def _resolve_root() -> str:
     """Корень сборки: по умолчанию — каталог репозитория, либо путь из argv.
 
