@@ -144,7 +144,7 @@ jobs:
 
       - name: Сохранить лог аудита
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: audit-log
           path: ${{ runner.temp }}/audit.log
@@ -236,22 +236,37 @@ jobs:
           $sizeText = [string]::Format($inv, '{0:N0}', $size).Replace(',', ' ')
           $sizeMb = [string]::Format($inv, '{0:N1}', ($size / 1MB)).Replace('.', ',')
 
-          $template = Get-Content (Join-Path $env:GITHUB_WORKSPACE 'ci/.github/release-notes.md') -Raw -Encoding utf8
-          $notes = $template
-          $notes = $notes.Replace('{{TAG}}', $env:TAG)
-          $notes = $notes.Replace('{{VERSION}}', $env:VERSION)
-          $notes = $notes.Replace('{{SHA256}}', $env:ZIP_SHA256)
-          $notes = $notes.Replace('{{SIZE}}', $sizeText)
-          $notes = $notes.Replace('{{SIZE_MB}}', $sizeMb)
-          $notes = $notes.Replace('{{FILES}}', $env:ZIP_FILES)
-          $notes = $notes.Replace('{{MANIFEST_FILES}}', $env:MANIFEST_FILES)
-          $notes = $notes.Replace('{{DATE}}', (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd'))
+          # Число записей манифеста берём из самого файла, а не из переменной:
+          # раньше {{MANIFEST_FILES}} оставался без значения, а .Replace с $null
+          # роняет шаг. Если значение понадобится ещё где-то — оно уже здесь.
+          $manifest = Join-Path $env:GITHUB_WORKSPACE 'src/SHA256SUM.txt'
+          $manifestLines = @(Get-Content -LiteralPath $manifest -Encoding utf8 |
+            Where-Object { $_.Trim() })
+          $manifestFiles = [string]$manifestLines.Count
 
-          if ($notes -match '\{\{') { throw 'В тексте релиза остались неподставленные плейсхолдеры' }
+          $template = Get-Content (Join-Path $env:GITHUB_WORKSPACE 'ci/.github/release-notes.md') -Raw -Encoding utf8
+          $values = [ordered]@{
+            '{{TAG}}'            = $env:TAG
+            '{{VERSION}}'        = $env:VERSION
+            '{{SHA256}}'         = $env:ZIP_SHA256
+            '{{SIZE}}'           = $sizeText
+            '{{SIZE_MB}}'        = $sizeMb
+            '{{FILES}}'          = $env:ZIP_FILES
+            '{{MANIFEST_FILES}}' = $manifestFiles
+            '{{DATE}}'           = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+          }
+
+          $notes = $template
+          foreach ($key in $values.Keys) { $notes = $notes.Replace($key, [string]$values[$key]) }
+
+          $left = [regex]::Matches($notes, '\{\{[A-Z0-9_]+\}\}') |
+            ForEach-Object { $_.Value } | Sort-Object -Unique
+          if ($left) { throw "В тексте релиза остались плейсхолдеры: $($left -join ', ')" }
 
           $notesPath = Join-Path $env:GITHUB_WORKSPACE 'dist/notes.md'
           Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8NoBOM -NoNewline
           "NOTES_PATH=$notesPath" >> $env:GITHUB_ENV
+          Write-Host "Текст релиза: $($notes.Length) символов, файлов в манифесте: $manifestFiles"
 
       - name: Опубликовать релиз
         shell: pwsh
