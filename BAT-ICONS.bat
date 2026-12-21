@@ -75,23 +75,26 @@ pause
 goto menu
 
 :refresh
-echo   Обновляю кэш иконок...
+echo   Обновляю кэш иконок (Проводник будет перезапущен)...
 call :refresh_quiet
+call :restart_explorer
 echo   [OK] Готово. Если не помогло - выйдите и войдите в систему.
 echo.
 pause
 goto menu
 
 :refresh_quiet
-:: мягкое обновление кэша без перезапуска Проводника
+:: мягкое обновление кэша - Проводник не трогаем
 ie4uinit.exe -show >nul 2>&1
 if errorlevel 1 ie4uinit.exe -ClearIconCache >nul 2>&1
-:: жёсткое: перезапуск проводника (иконки точно перечитаются)
+exit /b
+
+:restart_explorer
+:: жёсткое обновление: перезапуск Проводника (иконки точно перечитываются).
+:: Вызывается только из пункта 3 - окна Проводника при этом закроются.
 taskkill /f /im explorer.exe >nul 2>&1
-if not errorlevel 1 (
-    timeout /t 1 >nul
-    start "" explorer.exe
-)
+timeout /t 1 >nul
+start "" explorer.exe
 exit /b
 
 :state

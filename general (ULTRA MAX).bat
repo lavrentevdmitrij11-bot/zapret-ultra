@@ -3,13 +3,13 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA :: MAX v2.0.0-ULTRA
-::  Максимальный обход для Ростелекома: YouTube + Discord + «всё заблокированное»
+::  ZAPRET ULTRA :: MAX v2.1.3
+::  Максимальный обход: YouTube + Discord + «всё заблокированное»
 ::   - Discord вынесен в отдельные профили (домены + IP + голос UDP)
 ::   - Резервный hostfakesplit для Discord и YouTube на случай усиления фильтра
 ::   - IPSet-профили обходят вообще всё, что попало в lists\ipset-all.txt
 ::   - YouTube: QUIC v1->v2, ws-disorder2 обязателен
-::  Профиль под DPI Ростелекома (SNI-фильтрация + дроссель googlevideo):
+::  Профиль под жёсткий DPI (SNI-фильтрация + дроссель googlevideo):
 ::   - QUIC v1->v2 upgrade (РТ душит QUIC - апгрейд на v2 проходит)
 ::   - fake x2 + multidisorder по 1,sld+2,midsld+2 (рвёт SNI и ALPN)
 ::   - tcp_ts + ip_id=zero  (фейк не доходит до сервера, DPI верит)

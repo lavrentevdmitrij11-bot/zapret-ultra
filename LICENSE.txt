@@ -33,8 +33,8 @@ NOTICE ABOUT THIS DISTRIBUTION (ZAPRET ULTRA)
    "zapret" / "zapret2" by bol-van. Both upstream projects are licensed under
    the MIT License (see licenses/ folder).
 
-2. What was changed by ZAPRET ULTRA is documented in README-ULTRA.md
-   (sections 2.1 - 2.7). Modifications are limited to:
+2. What was changed by ZAPRET ULTRA is documented in CHANGELOG.md.
+   Modifications are limited to:
      - new / tuned .bat strategy profiles and .lua helper scripts;
      - new PowerShell utilities (auto-pick, speedtest, tools, gui, watchdog,
        net-autostart);

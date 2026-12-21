@@ -17,3 +17,10 @@ logs/
 Thumbs.db
 desktop.ini
 .DS_Store
+utils/watchdog.log
+utils/watchdog-fails.txt
+utils/service-strategy.txt
+utils/test results/
+lists/ipset-all.test-backup.txt
+ipset_switched.flag
+release/

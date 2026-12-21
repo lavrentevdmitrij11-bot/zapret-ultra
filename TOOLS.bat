@@ -3,7 +3,7 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA :: TOOLS v2.0.0-ULTRA
+::  ZAPRET ULTRA :: TOOLS v2.1.3
 ::  DNS-over-HTTPS, тюнинг TCP, автозапуск по Wi-Fi, сторожа,
 ::  бэкап настроек, авто-список доменов, замер скорости.
 :: ============================================================
