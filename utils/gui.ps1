@@ -58,7 +58,7 @@ $C = @{
 
 # ---------- окно ----------
 $form = New-Object Windows.Forms.Form
-$form.Text = 'ZAPRET ULTRA 2.1.4'
+$form.Text = 'ZAPRET ULTRA 2.1.5'
 $form.ClientSize = New-Object Drawing.Size(940, 660)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $C.bg
@@ -83,7 +83,7 @@ $logo.ForeColor = $C.txt
 $logo.SetBounds(24, 16, 340, 40)
 
 $sub = New-Object Windows.Forms.Label
-$sub.Text = 'обход DPI для YouTube, Discord, Telegram   ·   v2.1.4   ·   MIT'
+$sub.Text = 'обход DPI для YouTube, Discord, Telegram   ·   v2.1.5   ·   MIT'
 $sub.ForeColor = $C.dim
 $sub.SetBounds(26, 56, 520, 20)
 
@@ -133,7 +133,11 @@ $btnApply.Cursor = 'Hand'
 $lblHint = New-Object Windows.Forms.Label
 $lblHint.Text = 'Если не работает — сначала автоподбор, он подберёт под вашего провайдера'
 $lblHint.ForeColor = $C.dim
-$lblHint.SetBounds(470, 158, 450, 18)
+# AutoSize у Label включён по умолчанию: при масштабе экрана 125% текст вылезает
+# за правый край окна и обрывается на «под вашего прова». Ширина фиксируется,
+# поэтому длинная подсказка переносится на вторую строку, а не обрезается.
+$lblHint.AutoSize = $false
+$lblHint.SetBounds(470, 150, 446, 40)
 
 # ---------- переключатели ----------
 $boxWs = New-Object Windows.Forms.CheckBox
@@ -210,6 +214,7 @@ $log.SetBounds(24, 370, 892, 226)
 $footer = New-Object Windows.Forms.Label
 $footer.Text = 'Нужны права администратора: без них перехват пакетов невозможен. Антивирус: добавьте папку в исключения.'
 $footer.ForeColor = $C.dim
+$footer.AutoSize = $false
 $footer.SetBounds(24, 610, 892, 20)
 
 $form.Controls.AddRange(@($head, $btnPower, $lblStrat, $cmbStrat, $btnApply, $lblHint,
@@ -391,7 +396,7 @@ $timer.Start()
 
 # ---------- старт ----------
 $form.Add_Shown({
-    Say 'ZAPRET ULTRA 2.1.4 — панель управления.'
+    Say 'ZAPRET ULTRA 2.1.5 — панель управления.'
     if (-not (Test-Admin)) { Say 'Нет прав администратора: запуск обхода будет недоступен.' 'err' }
     foreach ($s in Get-StrategyList) { [void]$cmbStrat.Items.Add($s) }
     foreach ($pref in @('general (ULTRA MAX).bat', 'general (ULTRA).bat', 'general.bat')) {
