@@ -38,6 +38,9 @@ jobs:
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # gh запускается из корня рабочей папки, а git-репозиторий лежит в src/ —
+      # без GH_REPO утилита не понимает, о каком репозитории речь.
+      GH_REPO: ${{ github.repository }}
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
     steps:
@@ -199,7 +202,7 @@ jobs:
           $inv = [System.Globalization.CultureInfo]::InvariantCulture
           $size = [int64]$env:ZIP_SIZE
           $sizeText = [string]::Format($inv, '{0:N0}', $size).Replace(',', ' ')
-          $sizeMb = [string]::Format($inv, '{0:N1}', ($size / 1MB))
+          $sizeMb = [string]::Format($inv, '{0:N1}', ($size / 1MB)).Replace('.', ',')
 
           $template = Get-Content (Join-Path $env:GITHUB_WORKSPACE 'ci/.github/release-notes.md') -Raw -Encoding utf8
           $notes = $template
@@ -225,22 +228,27 @@ jobs:
           try {
             $title = "ZAPRET ULTRA $env:VERSION — обход DPI для YouTube, Discord и Telegram"
 
-            gh release view $env:TAG *> $null
-            if ($LASTEXITCODE -ne 0) {
-              Write-Host "Релиза $env:TAG нет — создаю черновик."
-              gh release create $env:TAG --draft --title $title --notes-file $env:NOTES_PATH
-              if ($LASTEXITCODE -ne 0) { throw "gh release create завершился с кодом $LASTEXITCODE" }
+            # ВАЖНО: gh release view не находит черновики (API /releases/tags/ их не отдаёт),
+            # поэтому наличие релиза проверяем по списку — он черновики включает.
+            $known = gh release list --limit 200 --json tagName 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "gh release list: $($known -join ' ')" }
+            $tags = @(($known | ConvertFrom-Json) | ForEach-Object { $_.tagName })
+
+            if ($tags -contains $env:TAG) {
+              Write-Host "Релиз $env:TAG уже есть (возможно, черновик) — обновляю файл и описание."
             } else {
-              Write-Host "Релиз $env:TAG найден, обновляю файл."
+              Write-Host "Релиза $env:TAG нет — создаю черновик."
+              $createOut = gh release create $env:TAG --draft --title $title --notes-file $env:NOTES_PATH 2>&1
+              if ($LASTEXITCODE -ne 0) { throw "gh release create: $($createOut -join ' ')" }
             }
 
             Write-Host "Загружаю $env:ZIP_PATH"
-            gh release upload $env:TAG $env:ZIP_PATH --clobber
-            if ($LASTEXITCODE -ne 0) { throw "gh release upload завершился с кодом $LASTEXITCODE" }
+            $uploadOut = gh release upload $env:TAG $env:ZIP_PATH --clobber 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload: $($uploadOut -join ' ')" }
 
             Write-Host "Публикую $env:TAG"
-            gh release edit $env:TAG --draft=false --latest --title $title --notes-file $env:NOTES_PATH
-            if ($LASTEXITCODE -ne 0) { throw "gh release edit завершился с кодом $LASTEXITCODE" }
+            $editOut = gh release edit $env:TAG --draft=false --latest --title $title --notes-file $env:NOTES_PATH 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit: $($editOut -join ' ')" }
 
             gh release view $env:TAG --json tagName,isDraft,url -q '"Релиз: " + .url + " | черновик: " + (.isDraft|tostring)'
           } catch {
