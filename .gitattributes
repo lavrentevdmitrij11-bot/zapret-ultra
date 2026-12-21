@@ -14,3 +14,6 @@
 *.json text eol=lf
 *.yml  text eol=lf
 *.yaml text eol=lf
+# Файлы-флаги (.enabled) содержат только слово-маркер и читаются проверкой существования.
+# Без явного правила git на Windows конвертирует их в CRLF, и SHA256SUM.txt перестаёт сходиться.
+*.enabled text eol=lf
