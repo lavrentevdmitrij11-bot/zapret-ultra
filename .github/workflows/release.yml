@@ -127,12 +127,28 @@ jobs:
 
       - name: Аудит сборки
         shell: pwsh
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
         run: |
           $ErrorActionPreference = 'Stop'
           $script = Join-Path $env:GITHUB_WORKSPACE 'ci/.github/scripts/audit.py'
           $target = Join-Path $env:GITHUB_WORKSPACE 'src'
-          python $script $target
-          if ($LASTEXITCODE -ne 0) { throw 'Аудит не пройден — релиз не выпускается' }
+          $log = Join-Path $env:RUNNER_TEMP 'audit.log'
+          python -X utf8 $script $target 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '--- находки ---'
+            Select-String -Path $log -Pattern '::error::' | ForEach-Object { Write-Host $_.Line }
+            throw 'Аудит не пройден — релиз не выпускается'
+          }
+
+      - name: Сохранить лог аудита
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-log
+          path: ${{ runner.temp }}/audit.log
+          if-no-files-found: ignore
 
       - name: Собрать архив
         shell: pwsh
