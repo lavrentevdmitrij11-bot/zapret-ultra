@@ -80,9 +80,26 @@ bin/                 winws2.exe (zapret2), WinDivert, фейк-пакеты
 lua/                 скрипты desync: fake, split, wssize, quic-upgrade
 lists/               домены, IP-диапазоны, исключения
 utils/               движки: автоподбор, тесты, исследование, сторож
-docs/                инструкция, галерея иконок, материалы для канала
+docs/                инструкция, галерея иконок, скриншот панели
 licenses/            тексты лицензий zapret, Flowseal, WinDivert
 ```
+
+---
+
+## Проверка целостности
+
+В архив входит `SHA256SUM.txt` — контрольные суммы всех файлов сборки. После распаковки:
+
+```powershell
+# Windows PowerShell, из папки сборки
+Get-Content -LiteralPath SHA256SUM.txt -Encoding UTF8 | ForEach-Object {
+    $hash, $file = $_ -split '  ', 2
+    $real = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
+    if ($real -ne $hash.ToUpper()) { "НЕ СОВПАЛО: $file" }
+}
+```
+
+Linux/macOS: `sha256sum -c SHA256SUM.txt` из папки сборки.
 
 ---
 

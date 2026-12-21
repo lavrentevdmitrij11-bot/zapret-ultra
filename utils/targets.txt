@@ -1,4 +1,4 @@
-# targets.txt - endpoint list for zapret.ps1 tests
+# targets.txt - endpoint list for utils\test zapret.ps1
 #
 # Format:
 #   KeyName = "https://host..."   -> Runs HTTP/TLS checks + ping

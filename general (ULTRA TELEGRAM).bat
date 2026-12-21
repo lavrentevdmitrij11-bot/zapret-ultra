@@ -3,7 +3,7 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA :: TELEGRAM v2.0.0-ULTRA
+::  ZAPRET ULTRA :: TELEGRAM v2.1.2
 ::  ULTRA + отдельный профиль под Telegram (MTProto, DC 149.154.160.0/20 и др.)
 ::  Лечит случай «Telegram виснет на Обновление / не грузятся медиа»,
 ::  когда DPI детектит MTProto по TLS/порту. Список DC: lists\ipset-telegram.txt

@@ -9,3 +9,6 @@
 *.ico binary
 *.lnk binary
 *.png binary
+*.lua  text eol=lf
+*.html text eol=lf
+*.json text eol=lf

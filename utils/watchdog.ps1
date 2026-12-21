@@ -56,6 +56,7 @@ $failFile = Join-Path $utils 'watchdog-fails.txt'
 $fails = 0
 if (Test-Path $failFile) { [int]::TryParse((Get-Content $failFile -Raw).Trim(), [ref]$fails) | Out-Null }
 
+$needRestart = $false
 $proc = Get-Process -Name 'winws2','winws' -ErrorAction SilentlyContinue
 if ($proc) {
     if (Test-YouTube) {
@@ -68,14 +69,26 @@ if ($proc) {
         if ($fails -lt 3) { exit 0 }
         Log 'Три сбоя подряд - перезапускаю обход.'
         Set-Content $failFile '0' -Encoding UTF8
+        $needRestart = $true
     }
 }
 
+function Stop-Engine {
+    Get-Process -Name 'winws2','winws' -ErrorAction SilentlyContinue | ForEach-Object {
+        try { $_.Kill() } catch {}
+    }
+    Start-Sleep -Seconds 2
+}
+
 $svc = Get-Service -Name 'zapret' -ErrorAction SilentlyContinue
-$proc = Get-Process -Name 'winws2','winws' -ErrorAction SilentlyContinue
 
 if ($svc) {
-    if ($proc) { exit 0 }                     # всё хорошо, тихо выходим
+    # процесс жив и сбоев не было - тихо выходим
+    if (-not $needRestart -and (Get-Process -Name 'winws2','winws' -ErrorAction SilentlyContinue)) { exit 0 }
+    if ($needRestart) {
+        Log 'Останавливаю winws2 перед перезапуском службы.'
+        Stop-Engine
+    }
     Log "winws2 не найден, служба zapret = $($svc.Status). Перезапуск."
     Restart-Service -Name 'zapret' -Force
     Start-Sleep -Seconds 4
@@ -84,7 +97,10 @@ if ($svc) {
     exit 0
 }
 
-if ($proc) { exit 0 }
+if ($needRestart) {
+    Log 'Служба не установлена - останавливаю winws2 и поднимаю стратегию заново.'
+    Stop-Engine
+} elseif (Get-Process -Name 'winws2','winws' -ErrorAction SilentlyContinue) { exit 0 }
 
 $lastFile = Join-Path $utils 'last_strategy.txt'
 if (Test-Path $lastFile) {
