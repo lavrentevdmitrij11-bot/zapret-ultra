@@ -119,68 +119,78 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Add-Type -AssemblyName System.IO.Compression
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-
-          $root = Join-Path $env:GITHUB_WORKSPACE 'src'
-          Set-Location $root
-
-          # Служебные файлы репозитория в сборку не входят; SHA256SUM.txt, наоборот, обязателен внутри.
-          $skip = @('.gitattributes', '.gitignore')
-          $all = git ls-files | Where-Object { $_ }
-          $files = $all | Where-Object {
-            $skip -notcontains $_ -and
-            -not $_.StartsWith('.github/') -and
-            -not $_.StartsWith('release/')
-          } | Sort-Object { $_.ToLowerInvariant() }
-
-          if ($files.Count -lt 100) { throw "Подозрительно мало файлов: $($files.Count)" }
-
-          # Фиксированная метка времени = дата коммита, чтобы архив был повторяемым.
-          $stamp = [DateTimeOffset]::Parse(
-            (git log -1 --format=%cI),
-            [System.Globalization.CultureInfo]::InvariantCulture
-          ).ToOffset([TimeSpan]::Zero)
-          if ($stamp.Year -lt 1980) { $stamp = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero) }
-
-          $zipPath = Join-Path $env:GITHUB_WORKSPACE "dist/zapret-ultra-$env:VERSION.zip"
-          New-Item -ItemType Directory -Force -Path (Split-Path $zipPath) | Out-Null
-          if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
-
-          $zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
           try {
-            foreach ($rel in $files) {
-              $entryName = "zapret-ultra-$env:VERSION/" + ($rel -replace '\\', '/')
-              $entry = $zip.CreateEntry($entryName, [System.IO.Compression.CompressionLevel]::SmallestSize)
-              $entry.LastWriteTime = $stamp
-              $in = [System.IO.File]::OpenRead((Join-Path $root $rel))
-              try {
-                $out = $entry.Open()
-                try { $in.CopyTo($out) } finally { $out.Dispose() }
-              } finally { $in.Dispose() }
-            }
-          } finally { $zip.Dispose() }
+            Add-Type -AssemblyName System.IO.Compression
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-          # Читаем архив обратно целиком: если что-то побилось, распаковка упадёт.
-          $check = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
-          try {
-            if ($check.Entries.Count -ne $files.Count) {
-              throw "В архиве $($check.Entries.Count) записей вместо $($files.Count)"
-            }
-            foreach ($e in $check.Entries) {
-              $s = $e.Open()
-              try { $buffer = New-Object byte[] 81920; while ($s.Read($buffer, 0, $buffer.Length) -gt 0) { } } finally { $s.Dispose() }
-            }
-          } finally { $check.Dispose() }
+            $root = Join-Path $env:GITHUB_WORKSPACE 'src'
+            Set-Location $root
 
-          $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-          $size = (Get-Item -LiteralPath $zipPath).Length
-          Write-Host "Собрано файлов: $($files.Count), размер: $size байт, SHA256: $hash"
+            # Служебные файлы репозитория в сборку не входят; SHA256SUM.txt, наоборот, обязателен внутри.
+            $skip = @('.gitattributes', '.gitignore')
+            # core.quotepath=false обязателен: иначе git экранирует не-ASCII имена
+            # (docs/ИНСТРУКЦИЯ.html превращается в "docs/\320\230...") и файл не находится.
+            $all = git -c core.quotepath=false ls-files | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+            $files = $all | Where-Object {
+              $skip -notcontains $_ -and
+              -not $_.StartsWith('.github/') -and
+              -not $_.StartsWith('release/')
+            } | Sort-Object { $_.ToLowerInvariant() }
 
-          "ZIP_PATH=$zipPath" >> $env:GITHUB_ENV
-          "ZIP_SHA256=$hash" >> $env:GITHUB_ENV
-          "ZIP_SIZE=$size" >> $env:GITHUB_ENV
-          "ZIP_FILES=$($files.Count)" >> $env:GITHUB_ENV
+            if ($files.Count -lt 100) { throw "Подозрительно мало файлов: $($files.Count)" }
+
+            # Фиксированная метка времени = дата коммита, чтобы архив был повторяемым.
+            $commitDate = git log -1 --format=%cI
+            $stamp = [DateTimeOffset]::Parse($commitDate.Trim(), [System.Globalization.CultureInfo]::InvariantCulture)
+            $stamp = $stamp.ToOffset([TimeSpan]::Zero)
+            if ($stamp.Year -lt 1980) { $stamp = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero) }
+
+            $zipPath = Join-Path $env:GITHUB_WORKSPACE "dist/zapret-ultra-$env:VERSION.zip"
+            New-Item -ItemType Directory -Force -Path (Split-Path $zipPath) | Out-Null
+            if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+
+            $zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+            try {
+              foreach ($rel in $files) {
+                $source = Join-Path $root $rel
+                if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Нет файла из списка: $rel" }
+                $entryName = "zapret-ultra-$env:VERSION/" + ($rel -replace '\\', '/')
+                $entry = $zip.CreateEntry($entryName, [System.IO.Compression.CompressionLevel]::SmallestSize)
+                $entry.LastWriteTime = $stamp
+                $in = [System.IO.File]::OpenRead($source)
+                try {
+                  $out = $entry.Open()
+                  try { $in.CopyTo($out) } finally { $out.Dispose() }
+                } finally { $in.Dispose() }
+              }
+            } finally { $zip.Dispose() }
+
+            # Читаем архив обратно целиком: если что-то побилось, распаковка упадёт.
+            $check = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+            try {
+              if ($check.Entries.Count -ne $files.Count) {
+                throw "В архиве $($check.Entries.Count) записей вместо $($files.Count)"
+              }
+              $buffer = New-Object byte[] 81920
+              foreach ($e in $check.Entries) {
+                $s = $e.Open()
+                try { while ($s.Read($buffer, 0, $buffer.Length) -gt 0) { } } finally { $s.Dispose() }
+              }
+            } finally { $check.Dispose() }
+
+            $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $size = (Get-Item -LiteralPath $zipPath).Length
+            Write-Host "Собрано файлов: $($files.Count), размер: $size байт, SHA256: $hash"
+
+            "ZIP_PATH=$zipPath" >> $env:GITHUB_ENV
+            "ZIP_SHA256=$hash" >> $env:GITHUB_ENV
+            "ZIP_SIZE=$size" >> $env:GITHUB_ENV
+            "ZIP_FILES=$($files.Count)" >> $env:GITHUB_ENV
+          } catch {
+            Write-Host "::error::Сборка архива упала: $($_.Exception.Message)"
+            Write-Host "::error::Строка $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())"
+            throw
+          }
 
       - name: Собрать текст релиза
         shell: pwsh
@@ -212,22 +222,32 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $title = "ZAPRET ULTRA $env:VERSION — обход DPI для YouTube, Discord и Telegram"
+          try {
+            $title = "ZAPRET ULTRA $env:VERSION — обход DPI для YouTube, Discord и Telegram"
 
-          gh release view $env:TAG *> $null
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "Релиза $env:TAG нет — создаю."
-            gh release create $env:TAG --draft --title $title --notes-file $env:NOTES_PATH
-            if ($LASTEXITCODE -ne 0) { throw 'Не удалось создать релиз' }
+            gh release view $env:TAG *> $null
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "Релиза $env:TAG нет — создаю черновик."
+              gh release create $env:TAG --draft --title $title --notes-file $env:NOTES_PATH
+              if ($LASTEXITCODE -ne 0) { throw "gh release create завершился с кодом $LASTEXITCODE" }
+            } else {
+              Write-Host "Релиз $env:TAG найден, обновляю файл."
+            }
+
+            Write-Host "Загружаю $env:ZIP_PATH"
+            gh release upload $env:TAG $env:ZIP_PATH --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload завершился с кодом $LASTEXITCODE" }
+
+            Write-Host "Публикую $env:TAG"
+            gh release edit $env:TAG --draft=false --latest --title $title --notes-file $env:NOTES_PATH
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit завершился с кодом $LASTEXITCODE" }
+
+            gh release view $env:TAG --json tagName,isDraft,url -q '"Релиз: " + .url + " | черновик: " + (.isDraft|tostring)'
+          } catch {
+            Write-Host "::error::Публикация упала: $($_.Exception.Message)"
+            Write-Host "::error::Строка $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())"
+            throw
           }
-
-          Write-Host "Загружаю $env:ZIP_PATH"
-          gh release upload $env:TAG $env:ZIP_PATH --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'Не удалось загрузить архив' }
-
-          Write-Host "Публикую $env:TAG"
-          gh release edit $env:TAG --draft=false --latest --title $title --notes-file $env:NOTES_PATH
-          if ($LASTEXITCODE -ne 0) { throw 'Не удалось опубликовать релиз' }
 
       - name: Отметить результат
         shell: pwsh
