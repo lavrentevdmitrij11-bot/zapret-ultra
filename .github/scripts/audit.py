@@ -93,6 +93,12 @@ def canonical_version() -> str:
     return m.group(1)
 
 
+def read_version_var(name: str) -> str:
+    """Читает строку set "<name>=X.Y.Z" из service.bat."""
+    match = re.search(rf'set "{name}=([0-9]+\.[0-9]+\.[0-9]+)"', read_text("service.bat"))
+    return match.group(1) if match else ""
+
+
 def check_versions() -> None:
     version = canonical_version()
     if not version:
@@ -106,8 +112,16 @@ def check_versions() -> None:
     consumers += sorted(f for f in os.listdir(ROOT)
                         if f.startswith("general (ULTRA") and f.endswith(".bat"))
 
-    # CORE_VERSION — версия ядра zapret2, она живёт отдельно от версии сборки.
-    allowed = {"service.bat": {"2.0.0"}}
+    # Версии базы (Flowseal) и ядра (zapret2) живут отдельно от версии сборки
+    # и по делу упоминаются в README и диагностике — их не считаем «чужими».
+    allowed_extra = set()
+    for var in ("BASE_VERSION", "CORE_VERSION"):
+        value = read_version_var(var)
+        if not value:
+            fail(f"service.bat: не задана {var}")
+        elif value != version:
+            allowed_extra.add(value)
+    allowed = {rel: set(allowed_extra) for rel in consumers}
 
     for rel in consumers:
         if not os.path.exists(os.path.join(ROOT, rel)):
@@ -368,6 +382,21 @@ def check_pe(rel: str) -> None:
         fail(f"{rel}: собран не под x64 (machine=0x{machine:04x})")
 
 
+def check_core_version() -> None:
+    """CORE_VERSION в диагностике должен совпадать с тем, что лежит в bin/winws2.exe.
+
+    Ровно на этом мы уже обожглись: в поле «Core zapret2» стояла версия пакета,
+    а не движка, и поддержка шла не по тому адресу.
+    """
+    core = read_version_var("CORE_VERSION")
+    if not core:
+        return
+    raw = read_bytes("bin/winws2.exe")
+    tokens = {m.group(1).decode() for m in re.finditer(rb"v?(\d+\.\d+\.\d+)", raw)}
+    if core not in tokens:
+        fail(f"bin/winws2.exe: внутри не найдена версия {core} из CORE_VERSION")
+
+
 # ---------------------------------------------------------------- 8. EOL
 def check_eol_policy(files: list[str]) -> None:
     rules = []
@@ -446,6 +475,7 @@ def main() -> int:
     print(f"Файлов под манифестом: {len(files)} (плюс сам SHA256SUM.txt в архиве)")
 
     check_versions()
+    check_core_version()
 
     for rel in files:
         ext = os.path.splitext(rel)[1].lower()

@@ -7,7 +7,7 @@
 
 **Лицензия MIT.** Это не VPN: трафик идёт напрямую, IP не скрывается, скорость не режется туннелем.
 
-*Версия сборки: **2.1.7** — что изменилось, см. [CHANGELOG.md](CHANGELOG.md).*
+*Версия сборки: **2.2.0** — что изменилось, см. [CHANGELOG.md](CHANGELOG.md).*
 
 ---
 
@@ -78,8 +78,8 @@ service.bat          служба, YouTube WS, Game Filter, IPSet, диагно�
 general*.bat         31 стратегия (7 ULTRA + 24 классических)
 shortcuts/           40 готовых ярлыков с иконками и запуском от админа
 icons/               40 оригинальных иконок (.ico, 16–256 px)
-bin/                 winws2.exe (zapret2), WinDivert, фейк-пакеты
-lua/                 скрипты desync: fake, split, wssize, quic-upgrade
+bin/                 winws2.exe (zapret2 v1.0.9), WinDivert, фейк-пакеты
+lua/                 скрипты desync: fake, split, retry, quic-upgrade
 lists/               домены, IP-диапазоны, исключения
 utils/               движки: автоподбор, тесты, исследование, сторож
 docs/                инструкция, галерея иконок, скриншот панели

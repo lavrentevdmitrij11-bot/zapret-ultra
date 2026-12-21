@@ -1,7 +1,9 @@
 @echo off
-set "LOCAL_VERSION=2.1.7"
-:: core version without build suffix - used for upstream comparison only
-set "CORE_VERSION=2.0.0"
+set "LOCAL_VERSION=2.2.0"
+:: Version of the Flowseal package this build is based on (its release tag).
+set "BASE_VERSION=2.0.0"
+:: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
+set "CORE_VERSION=1.0.9"
 
 :: External commands
 if "%~1"=="status_zapret" (
@@ -397,7 +399,7 @@ cls
 
 :: Build and core versions (first thing support needs)
 call :PrintGreen "Zapret is installed in: '%~dp0'"
-echo   Build: %LOCAL_VERSION%   Core zapret2: %CORE_VERSION%
+echo   Build: %LOCAL_VERSION%   Base (Flowseal): %BASE_VERSION%   Core zapret2: %CORE_VERSION%
 echo:
 
 :: Base Filtering Engine
@@ -902,10 +904,11 @@ call :youtube_ws_mode ws-disorder2 "--lua-desync=multidisorder:pos=1,sld+2,midsl
 if not exist "%YoutubeWSFile%" call :save_youtube_ws_settings
 if /i "%YoutubeWSMode%"=="disabled" exit /b 0
 
-:: Both launch paths resolve these Lua files from bin.
-set "YoutubeWSOptions=--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@"..\lua\wssize-compensate.lua" --lua-init=@"..\lua\wssize-retry.lua""
+:: Core v1.0.9 ships wssize_fixer: the custom compensation lua is gone,
+:: the speed cure now comes from the engine itself.
+set "YoutubeWSOptions=--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@"..\lua\wssize-retry.lua""
 if defined YoutubeWSExtra set "YoutubeWSOptions=%YoutubeWSOptions% %YoutubeWSExtra%"
-set "YoutubeWSProfile=--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --in-range=-s1 --lua-desync=wssize_first_retry --lua-desync=wssize_compensate --in-range=x --lua-desync=wssize:wsize=1:scale=1 --payload=tls_client_hello %YoutubeWSActions% --new"
+set "YoutubeWSProfile=--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --lua-desync=wssize_first_retry --lua-desync=wssize_fixer:wsize=1:scale=1 --payload=tls_client_hello %YoutubeWSActions% --new"
 exit /b 0
 
 
@@ -1238,16 +1241,27 @@ set "requestUrl=%hostsUrl%?t=%cacheBuster%"
 
 echo Checking hosts file...
 
+:: Validate the download, not just its existence: curl -f still creates the output
+:: file, so a failed request used to look like an empty but valid hosts list.
+if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
 if exist "%SystemRoot%\System32\curl.exe" (
     curl -L -s -f -o "%tempFile%" "%requestUrl%"
+    if errorlevel 1 if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
 ) else (
     powershell -NoProfile -Command ^
-        "$url = '%requestUrl%';" ^
-        "$out = '%tempFile%';" ^
-        "$res = Invoke-WebRequest -Uri $url -TimeoutSec 10 -UseBasicParsing;" ^
-        "if ($res.StatusCode -eq 200) { $res.Content | Out-File -FilePath $out -Encoding UTF8 } else { exit 1 }"
+        "$ProgressPreference = 'SilentlyContinue';" ^
+        "try {" ^
+        "  $res = Invoke-WebRequest -Uri '%requestUrl%' -TimeoutSec 10 -UseBasicParsing;" ^
+        "  if ($res.StatusCode -ne 200) { exit 1 }"
+        "  $text = ([string]$res.Content) -replace \"`r`n\", \"`n\";"
+        "  [IO.File]::WriteAllText('%tempFile%', $text, (New-Object Text.UTF8Encoding($false)));"
+        "} catch { exit 1 }"
 )
-if not exist "%tempFile%" (
+
+set "hostsLines=0"
+for /f %%i in ('type "%tempFile%" 2^>nul ^| find /c /v ""') do set "hostsLines=%%i"
+if %hostsLines% LSS 10 (
+    if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
     call :PrintRed "Failed to download hosts file from repository"
     call :PrintYellow "Copy hosts file manually from %hostsUrl%"
     pause
