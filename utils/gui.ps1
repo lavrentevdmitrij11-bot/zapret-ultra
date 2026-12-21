@@ -58,7 +58,7 @@ $C = @{
 
 # ---------- окно ----------
 $form = New-Object Windows.Forms.Form
-$form.Text = 'ZAPRET ULTRA 2.1.5'
+$form.Text = 'ZAPRET ULTRA 2.1.6'
 $form.ClientSize = New-Object Drawing.Size(940, 660)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $C.bg
@@ -83,7 +83,7 @@ $logo.ForeColor = $C.txt
 $logo.SetBounds(24, 16, 340, 40)
 
 $sub = New-Object Windows.Forms.Label
-$sub.Text = 'обход DPI для YouTube, Discord, Telegram   ·   v2.1.5   ·   MIT'
+$sub.Text = 'обход DPI для YouTube, Discord, Telegram   ·   v2.1.6   ·   MIT'
 $sub.ForeColor = $C.dim
 $sub.SetBounds(26, 56, 520, 20)
 
@@ -131,11 +131,12 @@ $btnApply.SetBounds(812, 125, 104, 28)
 $btnApply.Cursor = 'Hand'
 
 $lblHint = New-Object Windows.Forms.Label
-$lblHint.Text = 'Если не работает — сначала автоподбор, он подберёт под вашего провайдера'
+$lblHint.Text = 'Если не работает — сначала автоподбор'
 $lblHint.ForeColor = $C.dim
-# AutoSize у Label включён по умолчанию: при масштабе экрана 125% текст вылезает
-# за правый край окна и обрывается на «под вашего прова». Ширина фиксируется,
-# поэтому длинная подсказка переносится на вторую строку, а не обрезается.
+# Текст был длиннее плашки и обрывался на «под вашего прова»: под подсказку
+# отведено 446 px, а прежняя строка в них не влезала. Формулировка сокращена до
+# сути, ширина зафиксирована, высота с запасом на две строки — так подсказка
+# читается целиком и при другом системном шрифте.
 $lblHint.AutoSize = $false
 $lblHint.SetBounds(470, 150, 446, 40)
 
@@ -396,7 +397,7 @@ $timer.Start()
 
 # ---------- старт ----------
 $form.Add_Shown({
-    Say 'ZAPRET ULTRA 2.1.5 — панель управления.'
+    Say 'ZAPRET ULTRA 2.1.6 — панель управления.'
     if (-not (Test-Admin)) { Say 'Нет прав администратора: запуск обхода будет недоступен.' 'err' }
     foreach ($s in Get-StrategyList) { [void]$cmbStrat.Items.Add($s) }
     foreach ($pref in @('general (ULTRA MAX).bat', 'general (ULTRA).bat', 'general.bat')) {
