@@ -24,3 +24,4 @@ utils/test results/
 lists/ipset-all.test-backup.txt
 ipset_switched.flag
 release/
+dist/
