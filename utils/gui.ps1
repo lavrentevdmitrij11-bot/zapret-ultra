@@ -58,7 +58,7 @@ $C = @{
 
 # ---------- окно ----------
 $form = New-Object Windows.Forms.Form
-$form.Text = 'ZAPRET ULTRA 2.1.7'
+$form.Text = 'ZAPRET ULTRA 2.2.0'
 $form.ClientSize = New-Object Drawing.Size(940, 660)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $C.bg
@@ -83,7 +83,7 @@ $logo.ForeColor = $C.txt
 $logo.SetBounds(24, 16, 340, 40)
 
 $sub = New-Object Windows.Forms.Label
-$sub.Text = 'обход DPI для YouTube, Discord, Telegram   ·   v2.1.7   ·   MIT'
+$sub.Text = 'обход DPI для YouTube, Discord, Telegram   ·   v2.2.0   ·   MIT'
 $sub.ForeColor = $C.dim
 $sub.SetBounds(26, 56, 520, 20)
 
@@ -397,7 +397,7 @@ $timer.Start()
 
 # ---------- старт ----------
 $form.Add_Shown({
-    Say 'ZAPRET ULTRA 2.1.7 — панель управления.'
+    Say 'ZAPRET ULTRA 2.2.0 — панель управления.'
     if (-not (Test-Admin)) { Say 'Нет прав администратора: запуск обхода будет недоступен.' 'err' }
     foreach ($s in Get-StrategyList) { [void]$cmbStrat.Items.Add($s) }
     foreach ($pref in @('general (ULTRA MAX).bat', 'general (ULTRA).bat', 'general.bat')) {
