@@ -1,0 +1,244 @@
+name: Release
+
+# Сборка и публикация релиза.
+#
+# Запуск:
+#   * вручную — Actions → Release → Run workflow, указав тег (например v2.1.3);
+#   * автоматически — при пуше тега вида v1.2.3.
+#
+# Что делает:
+#   1. берёт дерево ИМЕННО из тега, а не из ветки;
+#   2. сверяет SHA256SUM.txt файл за файлом и версию в START.bat с тегом;
+#   3. собирает zapret-ultra-<версия>.zip с фиксированными метками времени
+#      (повторный запуск на том же теге даёт тот же файл);
+#   4. подставляет размер и SHA256 в текст релиза из .github/release-notes.md;
+#   5. загружает архив в релиз и публикует его (черновик, если он есть).
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Тег релиза (например v2.1.3)'
+        required: true
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Собрать и опубликовать
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+    steps:
+      - name: Проверить тег
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:TAG.Trim()
+          if ($tag -notmatch '^v') { $tag = "v$tag" }
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "Некорректный тег '$env:TAG' — ожидается вид v2.1.3"
+          }
+          $version = $Matches[1]
+          "TAG=$tag" >> $env:GITHUB_ENV
+          "VERSION=$version" >> $env:GITHUB_ENV
+          Write-Host "Тег: $tag, версия: $version"
+
+      # Дерево для сборки — коммит тега.
+      - name: Забрать код тега
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
+          path: src
+          fetch-depth: 0
+
+      # Текст релиза берём с ветки по умолчанию: в старых тегах его может не быть.
+      - name: Забрать шаблон текста релиза
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: ci
+          sparse-checkout: .github
+          fetch-depth: 1
+
+      - name: Сверить контрольные суммы
+        shell: pwsh
+        working-directory: src
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lines = Get-Content SHA256SUM.txt -Encoding utf8 | Where-Object { $_.Trim() }
+          if (-not $lines) { throw 'SHA256SUM.txt пуст' }
+
+          $problems = [System.Collections.Generic.List[string]]::new()
+          foreach ($line in $lines) {
+            if ($line -notmatch '^([0-9a-f]{64})  (.+)$') { $problems.Add("неверный формат строки: $line"); continue }
+            $expected = $Matches[1]
+            $rel = $Matches[2]
+            if (-not (Test-Path -LiteralPath $rel -PathType Leaf)) { $problems.Add("нет файла: $rel"); continue }
+            $actual = (Get-FileHash -LiteralPath $rel -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) { $problems.Add("сумма не совпала: $rel") }
+          }
+
+          if ($problems.Count -gt 0) {
+            $problems | ForEach-Object { Write-Host "::error::$_" }
+            throw "Манифест не сходится, проблем: $($problems.Count)"
+          }
+          Write-Host "Манифест: $($lines.Count) файлов, все суммы сходятся."
+          "MANIFEST_FILES=$($lines.Count)" >> $env:GITHUB_ENV
+
+      - name: Сверить версию в файлах с тегом
+        shell: pwsh
+        working-directory: src
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $start = Get-Content START.bat -Raw -Encoding utf8
+          if ($start -notmatch [regex]::Escape("ZAPRET ULTRA $env:VERSION")) {
+            throw "В START.bat нет строки 'ZAPRET ULTRA $env:VERSION' — версия в файлах не совпадает с тегом $env:TAG"
+          }
+          $html = Get-Content 'docs/ИНСТРУКЦИЯ.html' -Raw -Encoding utf8
+          if ($html -notmatch [regex]::Escape($env:VERSION)) {
+            throw "В docs/ИНСТРУКЦИЯ.html нет версии $env:VERSION"
+          }
+          Write-Host "Версия $env:VERSION подтверждена в START.bat и docs/ИНСТРУКЦИЯ.html."
+
+      - name: Собрать архив
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+          $root = Join-Path $env:GITHUB_WORKSPACE 'src'
+          Set-Location $root
+
+          # Служебные файлы репозитория в сборку не входят; SHA256SUM.txt, наоборот, обязателен внутри.
+          $skip = @('.gitattributes', '.gitignore')
+          $all = ((git ls-files -z) -join '') -split "`0" | Where-Object { $_ }
+          $files = $all | Where-Object {
+            $skip -notcontains $_ -and
+            -not $_.StartsWith('.github/') -and
+            -not $_.StartsWith('release/')
+          } | Sort-Object { $_.ToLowerInvariant() }
+
+          if ($files.Count -lt 100) { throw "Подозрительно мало файлов: $($files.Count)" }
+
+          # Фиксированная метка времени = дата коммита, чтобы архив был повторяемым.
+          $stamp = [DateTimeOffset]::Parse(
+            (git log -1 --format=%cI),
+            [System.Globalization.CultureInfo]::InvariantCulture
+          ).ToOffset([TimeSpan]::Zero)
+          if ($stamp.Year -lt 1980) { $stamp = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero) }
+
+          $zipPath = Join-Path $env:GITHUB_WORKSPACE "dist/zapret-ultra-$env:VERSION.zip"
+          New-Item -ItemType Directory -Force -Path (Split-Path $zipPath) | Out-Null
+          if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+
+          $zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+          try {
+            foreach ($rel in $files) {
+              $entryName = "zapret-ultra-$env:VERSION/" + ($rel -replace '\\', '/')
+              $entry = $zip.CreateEntry($entryName, [System.IO.Compression.CompressionLevel]::SmallestSize)
+              $entry.LastWriteTime = $stamp
+              $in = [System.IO.File]::OpenRead((Join-Path $root $rel))
+              try {
+                $out = $entry.Open()
+                try { $in.CopyTo($out) } finally { $out.Dispose() }
+              } finally { $in.Dispose() }
+            }
+          } finally { $zip.Dispose() }
+
+          # Читаем архив обратно целиком: если что-то побилось, распаковка упадёт.
+          $check = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+            if ($check.Entries.Count -ne $files.Count) {
+              throw "В архиве $($check.Entries.Count) записей вместо $($files.Count)"
+            }
+            foreach ($e in $check.Entries) {
+              $s = $e.Open()
+              try { $buffer = New-Object byte[] 81920; while ($s.Read($buffer, 0, $buffer.Length) -gt 0) { } } finally { $s.Dispose() }
+            }
+          } finally { $check.Dispose() }
+
+          $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $size = (Get-Item -LiteralPath $zipPath).Length
+          Write-Host "Собрано файлов: $($files.Count), размер: $size байт, SHA256: $hash"
+
+          "ZIP_PATH=$zipPath" >> $env:GITHUB_ENV
+          "ZIP_SHA256=$hash" >> $env:GITHUB_ENV
+          "ZIP_SIZE=$size" >> $env:GITHUB_ENV
+          "ZIP_FILES=$($files.Count)" >> $env:GITHUB_ENV
+
+      - name: Собрать текст релиза
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inv = [System.Globalization.CultureInfo]::InvariantCulture
+          $size = [int64]$env:ZIP_SIZE
+          $sizeText = [string]::Format($inv, '{0:N0}', $size).Replace(',', ' ')
+          $sizeMb = [string]::Format($inv, '{0:N1}', ($size / 1MB))
+
+          $template = Get-Content (Join-Path $env:GITHUB_WORKSPACE 'ci/.github/release-notes.md') -Raw -Encoding utf8
+          $notes = $template
+          $notes = $notes.Replace('{{TAG}}', $env:TAG)
+          $notes = $notes.Replace('{{VERSION}}', $env:VERSION)
+          $notes = $notes.Replace('{{SHA256}}', $env:ZIP_SHA256)
+          $notes = $notes.Replace('{{SIZE}}', $sizeText)
+          $notes = $notes.Replace('{{SIZE_MB}}', $sizeMb)
+          $notes = $notes.Replace('{{FILES}}', $env:ZIP_FILES)
+          $notes = $notes.Replace('{{MANIFEST_FILES}}', $env:MANIFEST_FILES)
+          $notes = $notes.Replace('{{DATE}}', (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd'))
+
+          if ($notes -match '\{\{') { throw 'В тексте релиза остались неподставленные плейсхолдеры' }
+
+          $notesPath = Join-Path $env:GITHUB_WORKSPACE 'dist/notes.md'
+          Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8NoBOM -NoNewline
+          "NOTES_PATH=$notesPath" >> $env:GITHUB_ENV
+
+      - name: Опубликовать релиз
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $title = "ZAPRET ULTRA $env:VERSION — обход DPI для YouTube, Discord и Telegram"
+
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "Релиза $env:TAG нет — создаю."
+            gh release create $env:TAG --draft --title $title --notes-file $env:NOTES_PATH
+            if ($LASTEXITCODE -ne 0) { throw 'Не удалось создать релиз' }
+          }
+
+          Write-Host "Загружаю $env:ZIP_PATH"
+          gh release upload $env:TAG $env:ZIP_PATH --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Не удалось загрузить архив' }
+
+          Write-Host "Публикую $env:TAG"
+          gh release edit $env:TAG --draft=false --latest --title $title --notes-file $env:NOTES_PATH
+          if ($LASTEXITCODE -ne 0) { throw 'Не удалось опубликовать релиз' }
+
+      - name: Отметить результат
+        shell: pwsh
+        run: |
+          $inv = [System.Globalization.CultureInfo]::InvariantCulture
+          $sizeText = [string]::Format($inv, '{0:N0}', [int64]$env:ZIP_SIZE).Replace(',', ' ')
+          $lines = @(
+            ''
+            '### Релиз опубликован'
+            ''
+            '| Файл | Размер | SHA256 |'
+            '|---|---|---|'
+            "| ``zapret-ultra-$env:VERSION.zip`` | $sizeText байт | ``$env:ZIP_SHA256`` |"
+            ''
+            "Файлов в архиве: $env:ZIP_FILES. Сумм сверено: $env:MANIFEST_FILES."
+          )
+          $lines | ForEach-Object { $_ >> $env:GITHUB_STEP_SUMMARY }
