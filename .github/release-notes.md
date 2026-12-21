@@ -80,7 +80,7 @@ List» качал файл сразу поверх `lists\ipset-all.txt`, не �
 
 - все версии в сборке совпадают с версией тега (`START.bat`, `TOOLS.bat`, `service.bat`,
   панель, 7 ULTRA-стратегий, инструкция, README, CHANGELOG);
-- `SHA256SUM.txt` сходится пофайлово — {{MANIFEST_FILES}} строк;
+- `SHA256SUM.txt` сходится пофайлово — {{MANIFEST_FILES}} запись;
 - во всех 40 `.bat` нет переходов на несуществующие метки `goto`/`call`;
 - 11 PowerShell-скриптов разбираются по структуре: строки, here-strings, комментарии, скобки;
 - 6 Lua-файлов ядра парсятся и не содержат `os.execute`, `io.popen`, `dofile`, `loadstring`;
