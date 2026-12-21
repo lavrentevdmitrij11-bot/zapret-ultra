@@ -118,6 +118,22 @@ jobs:
           }
           Write-Host "Версия $env:VERSION подтверждена в START.bat и docs/ИНСТРУКЦИЯ.html."
 
+      - name: Python и парсер Lua
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --quiet luaparser
+          if ($LASTEXITCODE -ne 0) { throw 'Не удалось установить luaparser — без него Lua-файлы не проверяются' }
+
+      - name: Аудит сборки
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'ci/.github/scripts/audit.py'
+          $target = Join-Path $env:GITHUB_WORKSPACE 'src'
+          python $script $target
+          if ($LASTEXITCODE -ne 0) { throw 'Аудит не пройден — релиз не выпускается' }
+
       - name: Собрать архив
         shell: pwsh
         run: |

@@ -1,0 +1,472 @@
+#!/usr/bin/env python3
+"""Статический аудит сборки ZAPRET ULTRA.
+
+Запуск из корня репозитория:
+
+    python .github/scripts/audit.py
+
+Код возврата 0 — всё в порядке, 1 — есть находки (они печатаются как
+::error:: для аннотаций GitHub Actions).
+
+Что проверяется:
+  1. версии во всех файлах-потребителях совпадают с LOCAL_VERSION из service.bat;
+  2. .bat: переводы строк, кодировка, метки goto/call, баланс скобок;
+  3. .ps1: BOM, переводы строк, структура (строки, here-strings, комментарии, скобки);
+  4. .lua: синтаксис и отсутствие опасных вызовов (os.execute, io.popen, dofile...);
+  5. ярлыки .lnk: структура и существование цели;
+  6. иконки .ico: заголовок и записи;
+  7. бинарники: PE-подпись, разрядность;
+  8. правило EOL в .gitattributes задано для каждого поставляемого файла;
+  9. SHA256SUM.txt сходится и покрывает все поставляемые файлы;
+ 10. в скриптах нет конструкций вида iex/DownloadString/-EncodedCommand/certutil -urlcache.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import os
+import re
+import struct
+import sys
+
+def _resolve_root() -> str:
+    """Корень сборки: по умолчанию — каталог репозитория, либо путь из argv.
+
+    argv нужен релизному workflow: скрипт лежит в ветке по умолчанию, а проверять
+    надо дерево тега, выложенное в соседнюю папку.
+    """
+    if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
+        return os.path.abspath(sys.argv[1])
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+ROOT = _resolve_root()
+PROBLEMS: list[str] = []
+
+TEXT_EXT = {".bat", ".ps1", ".md", ".txt", ".lua", ".html", ".json", ".yml", ".yaml", ""}
+BINARY_EXT = {".png", ".ico", ".lnk", ".exe", ".dll", ".sys", ".bin"}
+REPO_ONLY = {".gitattributes", ".gitignore", "SHA256SUM.txt"}
+MANIFEST = "SHA256SUM.txt"
+
+
+def shipped_files() -> list[str]:
+    """Файлы, попадающие в архив: всё, кроме служебного мусора репозитория."""
+    out = []
+    for base, dirs, names in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in {".git", ".github", "release", "dist", "__pycache__"}]
+        for n in names:
+            rel = os.path.relpath(os.path.join(base, n), ROOT).replace(os.sep, "/")
+            if rel in REPO_ONLY:
+                continue
+            out.append(rel)
+    return sorted(out, key=str.lower)
+
+
+def read_bytes(rel: str) -> bytes:
+    with open(os.path.join(ROOT, rel), "rb") as fh:
+        return fh.read()
+
+
+def read_text(rel: str) -> str:
+    return read_bytes(rel).decode("utf-8-sig", errors="replace")
+
+
+def fail(msg: str) -> None:
+    PROBLEMS.append(msg)
+    print(f"::error::{msg}")
+
+
+# ---------------------------------------------------------------- 1. версии
+def canonical_version() -> str:
+    text = read_text("service.bat")
+    m = re.search(r'set "LOCAL_VERSION=(\d+\.\d+\.\d+)"', text)
+    if not m:
+        fail("service.bat: не найден LOCAL_VERSION")
+        return ""
+    return m.group(1)
+
+
+def check_versions() -> None:
+    version = canonical_version()
+    if not version:
+        return
+
+    ipv4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?\b")
+    triple = re.compile(r"\b[vV]?(\d+\.\d+\.\d+)\b")
+
+    consumers = ["START.bat", "TOOLS.bat", "service.bat", "utils/gui.ps1",
+                 "docs/ИНСТРУКЦИЯ.html", "README.md"]
+    consumers += sorted(f for f in os.listdir(ROOT)
+                        if f.startswith("general (ULTRA") and f.endswith(".bat"))
+
+    # CORE_VERSION — версия ядра zapret2, она живёт отдельно от версии сборки.
+    allowed = {"service.bat": {"2.0.0"}}
+
+    for rel in consumers:
+        if not os.path.exists(os.path.join(ROOT, rel)):
+            fail(f"{rel}: файл-потребитель версии не найден")
+            continue
+        text = ipv4.sub("", read_text(rel))
+        hits = set(triple.findall(text))
+        if version not in hits:
+            fail(f"{rel}: нет версии {version}")
+        extra = hits - {version} - allowed.get(rel, set())
+        if extra:
+            fail(f"{rel}: чужие версии {sorted(extra)} (ожидалась только {version})")
+
+    changelog = read_text("CHANGELOG.md")
+    if not re.search(rf"^## {re.escape(version)}\b", changelog, re.M):
+        fail(f"CHANGELOG.md: нет раздела '## {version}'")
+
+
+# ---------------------------------------------------------------- 2. .bat
+def check_bat(rel: str) -> None:
+    raw = read_bytes(rel)
+    if raw.count(b"\n") != raw.count(b"\r\n"):
+        fail(f"{rel}: переводы строк не CRLF")
+    text = raw.decode("utf-8-sig", errors="replace")
+
+    has_utf8 = "chcp 65001" in text
+    has_oem = "chcp 437" in text
+    if has_oem and not has_utf8:
+        bad = [i for i, ch in enumerate(raw) if ch > 127]
+        if bad:
+            fail(f"{rel}: chcp 437 требует ASCII, найдено {len(bad)} не-ASCII байт")
+
+    labels = {m.group(1).lower() for m in re.finditer(r"(?m)^[ \t]*:([A-Za-z0-9_.\-]+)", text)}
+    for lineno, line in enumerate(text.split("\r\n"), 1):
+        if line.strip().lower().startswith("echo"):
+            continue  # эхо с текстом — не команда
+        for kind, pattern in (("goto", r"\bgoto\s+:?([A-Za-z0-9_.\-]+)"),
+                              ("call", r"(?m)^[ \t]*call\s+:([A-Za-z0-9_.\-]+)")):
+            for target in re.findall(pattern, line, re.I):
+                if target.lower() in {"eof", "err"}:
+                    continue
+                if target.lower() not in labels:
+                    fail(f"{rel}:{lineno}: {kind} на несуществующую метку :{target}")
+
+
+# ---------------------------------------------------------------- 3. .ps1
+def check_ps1(rel: str) -> None:
+    raw = read_bytes(rel)
+    if not raw.startswith(b"\xef\xbb\xbf"):
+        fail(f"{rel}: нет BOM (Windows PowerShell 5.1 иначе читает как ANSI)")
+    if raw.count(b"\n") != raw.count(b"\r\n"):
+        fail(f"{rel}: переводы строк не CRLF")
+
+    text = raw.decode("utf-8-sig", errors="replace")
+    depth_brace = depth_paren = 0
+    i, n = 0, len(text)
+    mode = None
+    line = 1
+    while i < n:
+        c = text[i]
+        if mode is None:
+            if text.startswith("<#", i):
+                mode = "bc"
+                i += 2
+                continue
+            if c == "#":
+                mode = "lc"
+                i += 1
+                continue
+            if text.startswith("@'", i) or text.startswith('@"', i):
+                mode = "here"
+                quote = text[i + 1]
+                i += 2
+                continue
+            if c == "'":
+                mode = "sq"
+                i += 1
+                continue
+            if c == '"':
+                mode = "dq"
+                i += 1
+                continue
+            if c == "{":
+                depth_brace += 1
+            elif c == "}":
+                depth_brace -= 1
+            elif c == "(":
+                depth_paren += 1
+            elif c == ")":
+                depth_paren -= 1
+            if c == "\n":
+                line += 1
+            i += 1
+        elif mode == "lc":
+            if c == "\n":
+                mode = None
+                line += 1
+            i += 1
+        elif mode == "bc":
+            if text.startswith("#>", i):
+                mode = None
+                i += 2
+                continue
+            if c == "\n":
+                line += 1
+            i += 1
+        elif mode == "sq":
+            if c == "'" and i + 1 < n and text[i + 1] == "'":
+                i += 2
+                continue
+            if c == "'":
+                mode = None
+            if c == "\n":
+                line += 1
+            i += 1
+        elif mode == "dq":
+            if c == "`":
+                i += 2
+                continue
+            if c == '"':
+                mode = None
+            if c == "\n":
+                line += 1
+            i += 1
+        elif mode == "here":
+            if c == "\n":
+                line += 1
+                if text[i + 1:i + 3].startswith(quote + "@"):
+                    mode = None
+                    i += 3
+                    continue
+            i += 1
+
+    if mode:
+        fail(f"{rel}: не закрыт блок ({mode}) — файл обрывается внутри строки/комментария")
+    if depth_brace:
+        fail(f"{rel}: дисбаланс фигурных скобок ({depth_brace})")
+    if depth_paren:
+        fail(f"{rel}: дисбаланс круглых скобок ({depth_paren})")
+
+
+# ---------------------------------------------------------------- 4. .lua
+def check_lua(rel: str) -> None:
+    text = read_text(rel)
+    # load() намеренно не в списке: ядро zapret2 использует его для разбора
+    # --lua-desync аргументов, а blobs.lua объявляет собственную локальную load().
+    for pattern in (r"\bos\.execute\b", r"\bio\.popen\b", r"\bdofile\b", r"\bloadstring\b",
+                    r"require\s*\(?\s*['\"]socket"):
+        if re.search(pattern, text):
+            fail(f"{rel}: запрещённая конструкция {pattern}")
+
+    try:
+        from luaparser import ast  # type: ignore
+    except ImportError:
+        print(f"::notice::{rel}: luaparser не установлен, синтаксис Lua не проверен")
+        return
+    try:
+        ast.parse(text)
+    except Exception as exc:  # noqa: BLE001 — нужен любой сбой парсера
+        fail(f"{rel}: синтаксическая ошибка Lua: {exc}")
+
+
+# ---------------------------------------------------------------- 5. .lnk
+def check_lnk(rel: str) -> None:
+    """Формат этих ярлыков простой: 76-байтовый заголовок, затем строки
+    [u16 длина][UTF-16LE], затем 4 нулевых байта. Разбираем строго по длинам —
+    иначе путь к иконке склеивается с рабочим каталогом и проверка врёт."""
+    raw = read_bytes(rel)
+    if len(raw) < 80:
+        fail(f"{rel}: файл короче минимального размера ярлыка")
+        return
+    if struct.unpack("<I", raw[:4])[0] != 0x4C:
+        fail(f"{rel}: неверный заголовок Shell Link")
+        return
+    if raw[4:20] != bytes.fromhex("0114020000000000c000000000000046"):
+        fail(f"{rel}: неверный CLSID Shell Link")
+        return
+
+    pos, strings = 76, []
+    while True:
+        if pos + 2 > len(raw):
+            fail(f"{rel}: строки не закрыты — файл обрезан")
+            return
+        length = struct.unpack_from("<H", raw, pos)[0]
+        if length == 0:
+            break
+        end_pos = pos + 2 + length * 2
+        if end_pos > len(raw):
+            fail(f"{rel}: строка выходит за границы файла")
+            return
+        strings.append(raw[pos + 2:end_pos].decode("utf-16-le", errors="replace"))
+        pos = end_pos
+
+    if len(raw) - pos != 4 or raw[pos:] != b"\x00\x00\x00\x00":
+        fail(f"{rel}: неверный хвост файла (ожидались 4 нулевых байта)")
+
+    if not strings:
+        fail(f"{rel}: в ярлыке нет ни одной строки")
+        return
+
+    directory = os.path.dirname(rel)
+    has_target = False
+    for value in strings:
+        stripped = value.strip()
+        if "\\" in stripped:
+            candidate = os.path.normpath(os.path.join(directory, stripped.replace("\\", "/")))
+            if os.path.exists(os.path.join(ROOT, candidate)):
+                has_target = True
+            else:
+                fail(f"{rel}: путь '{stripped}' не существует в сборке")
+        else:
+            version = canonical_version()
+            found = re.findall(r"\b\d+\.\d+\.\d+\b", stripped)
+            stale = [v for v in found if version and v != version]
+            if stale:
+                fail(f"{rel}: в описании устаревшая версия {stale}: '{stripped}'")
+
+    if not has_target:
+        fail(f"{rel}: нет ни одного существующего пути — ярлык никуда не ведёт")
+
+
+# ---------------------------------------------------------------- 6. .ico
+def check_ico(rel: str) -> None:
+    raw = read_bytes(rel)
+    if len(raw) < 22:
+        fail(f"{rel}: файл короче заголовка ICO")
+        return
+    reserved, kind, count = struct.unpack("<HHH", raw[:6])
+    if reserved != 0 or kind != 1:
+        fail(f"{rel}: неверный заголовок ICO (reserved={reserved}, type={kind})")
+        return
+    if count == 0:
+        fail(f"{rel}: в ICO нет изображений")
+        return
+    need = 6 + 16 * count
+    if len(raw) < need:
+        fail(f"{rel}: таблица изображений обрезана")
+        return
+    for idx in range(count):
+        entry = raw[6 + 16 * idx: 6 + 16 * (idx + 1)]
+        size, offset = struct.unpack("<II", entry[8:16])
+        if offset + size > len(raw):
+            fail(f"{rel}: изображение {idx} выходит за границы файла")
+
+
+# ---------------------------------------------------------------- 7. PE
+def check_pe(rel: str) -> None:
+    raw = read_bytes(rel)
+    if len(raw) < 0x40 or raw[:2] != b"MZ":
+        fail(f"{rel}: нет сигнатуры MZ")
+        return
+    e_lfanew = struct.unpack("<I", raw[0x3C:0x40])[0]
+    if raw[e_lfanew:e_lfanew + 4] != b"PE\0\0":
+        fail(f"{rel}: нет сигнатуры PE")
+        return
+    machine = struct.unpack("<H", raw[e_lfanew + 4:e_lfanew + 6])[0]
+    if rel.endswith(".exe") and machine != 0x8664:
+        fail(f"{rel}: собран не под x64 (machine=0x{machine:04x})")
+
+
+# ---------------------------------------------------------------- 8. EOL
+def check_eol_policy(files: list[str]) -> None:
+    rules = []
+    for line in read_text(".gitattributes").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        rules.append((parts[0], parts[1:]))
+
+    for rel in files:
+        ext = os.path.splitext(rel)[1].lower()
+        if ext in BINARY_EXT:
+            continue
+        name = os.path.basename(rel)
+        matched_eol = False
+        for pattern, attrs in rules:
+            if fnmatch.fnmatch(name.lower(), pattern.lower()):
+                if any(a.startswith("eol=") for a in attrs):
+                    matched_eol = True
+                elif any(a in {"binary", "-text"} for a in attrs):
+                    matched_eol = True
+        if not matched_eol:
+            fail(f"{rel}: нет правила eol= в .gitattributes — на Windows файл поедет в CRLF")
+
+
+# ---------------------------------------------------------------- 9. манифест
+def check_manifest(files: list[str]) -> None:
+    if not os.path.exists(os.path.join(ROOT, MANIFEST)):
+        fail("SHA256SUM.txt отсутствует")
+        return
+    listed = {}
+    for line in read_text(MANIFEST).splitlines():
+        if not line.strip():
+            continue
+        m = re.match(r"^([0-9a-f]{64})  (.+)$", line)
+        if not m:
+            fail(f"SHA256SUM.txt: неверная строка '{line[:60]}'")
+            continue
+        listed[m.group(2)] = m.group(1)
+
+    for rel, expected in listed.items():
+        path = os.path.join(ROOT, rel)
+        if not os.path.exists(path):
+            fail(f"SHA256SUM.txt: файла нет в сборке — {rel}")
+            continue
+        actual = hashlib.sha256(read_bytes(rel)).hexdigest()
+        if actual != expected:
+            fail(f"SHA256SUM.txt: сумма не совпала — {rel}")
+
+    missing = [f for f in files if f not in listed]
+    if missing:
+        for rel in missing[:10]:
+            fail(f"SHA256SUM.txt: файл не учтён — {rel}")
+
+
+# ---------------------------------------------------------------- 10. гигиена
+DANGEROUS = ("iex ", "Invoke-Expression", "DownloadString", "-EncodedCommand",
+             "bitsadmin", "certutil -urlcache", "certutil.exe -urlcache")
+
+
+def check_hygiene(files: list[str]) -> None:
+    for rel in files:
+        if os.path.splitext(rel)[1].lower() not in {".bat", ".ps1"}:
+            continue
+        text = read_text(rel)
+        for token in DANGEROUS:
+            if token in text:
+                fail(f"{rel}: подозрительная конструкция '{token}'")
+
+
+def main() -> int:
+    files = shipped_files()
+    print(f"Файлов под манифестом: {len(files)} (плюс сам SHA256SUM.txt в архиве)")
+
+    check_versions()
+
+    for rel in files:
+        ext = os.path.splitext(rel)[1].lower()
+        if ext == ".bat":
+            check_bat(rel)
+        elif ext == ".ps1":
+            check_ps1(rel)
+        elif ext == ".lua":
+            check_lua(rel)
+        elif ext == ".lnk":
+            check_lnk(rel)
+        elif ext == ".ico":
+            check_ico(rel)
+        elif ext in {".exe", ".dll", ".sys"}:
+            check_pe(rel)
+
+    check_eol_policy(files)
+    check_manifest(files)
+    check_hygiene(files)
+
+    print()
+    if PROBLEMS:
+        print(f"Находок: {len(PROBLEMS)}")
+        return 1
+    print("Аудит пройден: находок нет.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
