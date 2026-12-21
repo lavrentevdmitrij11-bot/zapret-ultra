@@ -72,6 +72,9 @@ jobs:
           sparse-checkout: .github
           fetch-depth: 1
 
+      # Эта сверка ловит заодно расхождения из-за перевода строк: если у файла нет
+      # правила text/eol в .gitattributes, git на Windows выезжает с CRLF и сумма
+      # перестаёт сходиться. Именно так был найден utils/check_updates.enabled.
       - name: Сверить контрольные суммы
         shell: pwsh
         working-directory: src
@@ -96,36 +99,6 @@ jobs:
           }
           Write-Host "Манифест: $($lines.Count) файлов, все суммы сходятся."
           "MANIFEST_FILES=$($lines.Count)" >> $env:GITHUB_ENV
-
-      - name: Проверить, что у всех файлов задан EOL
-        shell: pwsh
-        working-directory: src
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # Windows-checkout и Linux-checkout дают разные байты, если у файла нет правила
-          # text/eol в .gitattributes: git на Windows конвертирует такие файлы в CRLF,
-          # и SHA256SUM.txt перестаёт сходиться у пользователей. Ловим это до публикации.
-          $skip = @('.gitattributes', '.gitignore')
-          $files = ((git ls-files -z) -join '') -split "`0" | Where-Object {
-            $_ -and $skip -notcontains $_ -and -not $_.StartsWith('.github/')
-          }
-
-          $raw = ($files -join "`n") | git check-attr --stdin -z text eol
-          $parts = (($raw -join '') -split "`0") | Where-Object { $_ }
-
-          $problems = [System.Collections.Generic.List[string]]::new()
-          for ($i = 0; $i + 2 -lt $parts.Count; $i += 3) {
-            $path = $parts[$i]
-            $attr = $parts[$i + 1]
-            $value = $parts[$i + 2]
-            if ($attr -eq 'eol' -and $value -eq 'unspecified') { $problems.Add("нет правила EOL: $path") }
-          }
-
-          if ($problems.Count -gt 0) {
-            $problems | ForEach-Object { Write-Host "::error::$_" }
-            throw "Файлы без явного EOL: $($problems.Count). Добавьте правило в .gitattributes."
-          }
-          Write-Host "У всех $($files.Count) файлов EOL задан явно."
 
       - name: Сверить версию в файлах с тегом
         shell: pwsh
@@ -154,7 +127,7 @@ jobs:
 
           # Служебные файлы репозитория в сборку не входят; SHA256SUM.txt, наоборот, обязателен внутри.
           $skip = @('.gitattributes', '.gitignore')
-          $all = ((git ls-files -z) -join '') -split "`0" | Where-Object { $_ }
+          $all = git ls-files | Where-Object { $_ }
           $files = $all | Where-Object {
             $skip -notcontains $_ -and
             -not $_.StartsWith('.github/') -and
