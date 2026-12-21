@@ -144,7 +144,7 @@ jobs:
 
       - name: Сохранить лог аудита
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: audit-log
           path: ${{ runner.temp }}/audit.log
