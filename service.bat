@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=2.1.3"
+set "LOCAL_VERSION=2.1.4"
 :: core version without build suffix - used for upstream comparison only
 set "CORE_VERSION=2.0.0"
 
@@ -13,12 +13,11 @@ if "%~1"=="status_zapret" (
 if "%~1"=="check_updates" (
     if defined NO_UPDATE_CHECK exit /b
 
+    :: Detached on purpose: a slow or dead network must not delay the bypass start.
+    :: Path is explicit - "start /b service ..." relied on PATHEXT lookup.
+    :: Soft mode itself no longer clears the window or switches the code page.
     if exist "%~dp0utils\check_updates.enabled" (
-        if not "%~2"=="soft" (
-            start /b service check_updates soft
-        ) else (
-            call :service_check_updates soft
-        )
+        start "" /b "%~dp0service.bat" check_updates soft
     )
 
     exit /b
@@ -347,46 +346,48 @@ goto menu
 
 :: CHECK UPDATES =======================
 :service_check_updates
-chcp 437 > nul
-cls
+:: Called two ways: from menu (interactive) and from strategies (soft).
+:: In soft mode nothing may block or clear the caller's window.
+if /i not "%~1"=="soft" (
+    chcp 437 > nul
+    cls
+)
 
-:: Set current version and URLs
-set "GITHUB_VERSION_URL=https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/main/.service/version.txt"
-set "GITHUB_RELEASE_URL=https://github.com/Flowseal/zapret-discord-youtube/releases/tag/"
-set "GITHUB_DOWNLOAD_URL=https://github.com/Flowseal/zapret-discord-youtube/releases/latest"
+:: Updates come from the fork repository, never from the upstream project.
+set "GITHUB_RELEASE_API=https://api.github.com/repos/lavrentevdmitrij11-bot/zapret-ultra/releases/latest"
+set "GITHUB_RELEASE_URL=https://github.com/lavrentevdmitrij11-bot/zapret-ultra/releases/latest"
+set "LATEST_VERSION="
 
-:: Get the latest version from GitHub
-for /f "delims=" %%A in ('powershell -NoProfile -Command "(Invoke-WebRequest -Uri \"%GITHUB_VERSION_URL%\" -Headers @{\"Cache-Control\"=\"no-cache\"} -UseBasicParsing -TimeoutSec 5).Content.Trim()" 2^>nul') do set "GITHUB_VERSION=%%A"
+for /f "delims=" %%A in ('powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { (Invoke-RestMethod -Uri \"%GITHUB_RELEASE_API%\" -TimeoutSec 8).tag_name.Substring(1) } catch { exit 1 }" 2^>nul') do set "LATEST_VERSION=%%A"
 
-:: Error handling
-if not defined GITHUB_VERSION (
-    echo Warning: failed to fetch the latest version. This warning does not affect the operation of zapret
-    timeout /T 9
-    if "%1"=="soft" exit 
+:: Error handling - a dead network must never stop the bypass from starting.
+if not defined LATEST_VERSION (
+    echo Warning: failed to check for updates. This does not affect zapret itself.
+    if /i "%~1"=="soft" exit /b
+    pause
     goto menu
 )
 
 :: Version comparison
-if "%CORE_VERSION%"=="%GITHUB_VERSION%" (
-    echo Latest version installed: %LOCAL_VERSION%
-    
-    if "%1"=="soft" exit 
+if /i "%LATEST_VERSION%"=="%LOCAL_VERSION%" (
+    call :PrintGreen "You have the latest build: %LOCAL_VERSION%"
+    if /i "%~1"=="soft" exit /b
     pause
     goto menu
-) 
+)
 
-echo New CORE version: %GITHUB_VERSION%   (installed core: %CORE_VERSION%)
-echo Fork build: %LOCAL_VERSION%
+call :PrintYellow "New build available: %LATEST_VERSION% (you have %LOCAL_VERSION%)"
+echo   Download: %GITHUB_RELEASE_URL%
+echo   Unpack the archive over this folder - strategies, lists and settings are kept.
 echo.
-echo [!] Do NOT replace this folder with the upstream release:
+echo [!] Do NOT replace this folder with the upstream zapret-discord-youtube release:
 echo     it has no ULTRA strategies, no icons, no tools, no docs.
-echo     Wait for the next fork build and unpack it over this folder.
+echo     This build is a fork; updates come only from the URL above.
+echo.
 
-
-if "%1"=="soft" exit 
+if /i "%~1"=="soft" exit /b
 pause
 goto menu
-
 
 
 :: DIAGNOSTICS =========================
@@ -394,8 +395,9 @@ goto menu
 chcp 437 > nul
 cls
 
-:: Zapret path
+:: Build and core versions (first thing support needs)
 call :PrintGreen "Zapret is installed in: '%~dp0'"
+echo   Build: %LOCAL_VERSION%   Core zapret2: %CORE_VERSION%
 echo:
 
 :: Base Filtering Engine
@@ -1163,6 +1165,7 @@ chcp 437 > nul
 cls
 
 set "listFile=%~dp0lists\ipset-all.txt"
+set "tempFile=%TEMP%\zapret_ipset_new.txt"
 set "url=https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/refs/heads/main/.service/ipset-service.txt"
 
 call :ipset_switch_status
@@ -1170,26 +1173,51 @@ if /i not "!IPsetStatus!"=="loaded" (
     call :PrintYellow "[WARNING] A successful update will reset the IPSet filter from '!IPsetStatus!' to 'loaded'."
 )
 
-echo Updating ipset-all...
+:: Download to a temp file first: a broken download must never destroy a working list.
+if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
+echo Downloading ipset list...
 
-if exist "%SystemRoot%\System32\curl.exe" (
-    curl --version | find "libcurl/7"
-    if !errorlevel!==0 (
-        curl --ssl-no-revoke -L -f -o "%listFile%" "%url%"
-    ) else (
-        curl --ssl-revoke-best-effort -L -f -o "%listFile%" "%url%"
-    )
-) else (
-    powershell -NoProfile -Command ^
-        "$url = '%url%';" ^
-        "$out = '%listFile%';" ^
-        "$dir = Split-Path -Parent $out;" ^
-        "if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null };" ^
-        "$res = Invoke-WebRequest -Uri $url -TimeoutSec 10 -UseBasicParsing;" ^
-        "if ($res.StatusCode -eq 200) { $res.Content | Out-File -FilePath $out -Encoding UTF8 } else { exit 1 }"
+call :download_file "%url%" "%tempFile%"
+if errorlevel 1 (
+    if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
+    call :PrintRed "Download failed. Your current ipset-all.txt was NOT touched."
+    echo.
+    pause
+    goto menu
 )
 
-echo Finished
+set "newCount="
+for /f %%i in ('type "%tempFile%" 2^>nul ^| find /c /v ""') do set "newCount=%%i"
+if not defined newCount set "newCount=0"
+if !newCount! LSS 1000 (
+    if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
+    call :PrintRed "Downloaded file has only !newCount! lines - looks broken. Update cancelled, list NOT touched."
+    echo.
+    pause
+    goto menu
+)
+
+findstr /R /C:"^[0-9]" "%tempFile%" >nul 2>&1
+if errorlevel 1 (
+    if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
+    call :PrintRed "Downloaded file does not look like an IP list. Update cancelled, list NOT touched."
+    echo.
+    pause
+    goto menu
+)
+
+:: Replace only after validation; keep the old list as .backup (ipset_switch restores from it).
+if exist "%listFile%" copy /y "%listFile%" "%listFile%.backup" >nul 2>&1
+move /y "%tempFile%" "%listFile%" >nul 2>&1
+if errorlevel 1 (
+    call :PrintRed "Could not replace ipset-all.txt. Restoring the previous list from backup."
+    if exist "%listFile%.backup" copy /y "%listFile%.backup" "%listFile%" >nul 2>&1
+    echo.
+    pause
+    goto menu
+)
+
+call :PrintGreen "ipset-all updated: !newCount! lines. Backup: lists\ipset-all.txt.backup"
 
 pause
 goto menu
@@ -1291,6 +1319,35 @@ goto menu
 set "CurrentStrategy="
 for /f "tokens=2*" %%A in ('reg query "HKLM\System\CurrentControlSet\Services\zapret" /v zapret-discord-youtube 2^>nul') do set "CurrentStrategy=Strategy: %%B"
 exit /b
+
+
+:: File download =======================
+:: call :download_file "<url>" "<destination>"
+:: errorlevel 0 - success, 1 - failure. Writes raw bytes (no BOM, no EOL conversion),
+:: so the result is identical whether curl.exe exists or PowerShell is used instead.
+:download_file
+setlocal EnableDelayedExpansion
+set "dlUrl=%~1"
+set "dlOut=%~2"
+if exist "%dlOut%" del /f /q "%dlOut%" >nul 2>&1
+
+if exist "%SystemRoot%\System32\curl.exe" (
+    curl --version | find "libcurl/7" >nul
+    if errorlevel 1 (
+        curl --ssl-revoke-best-effort -L -f -s -o "%dlOut%" "%dlUrl%"
+    ) else (
+        curl --ssl-no-revoke -L -f -s -o "%dlOut%" "%dlUrl%"
+    )
+) else (
+    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $ErrorActionPreference='Stop'; (New-Object Net.WebClient).DownloadFile('%dlUrl%','%dlOut%')" >nul 2>&1
+)
+
+if not exist "%dlOut%" ( endlocal & exit /b 1 )
+for %%F in ("%dlOut%") do if %%~zF LSS 1024 (
+    del /f /q "%dlOut%" >nul 2>&1
+    endlocal & exit /b 1
+)
+endlocal & exit /b 0
 
 
 :: Utility functions

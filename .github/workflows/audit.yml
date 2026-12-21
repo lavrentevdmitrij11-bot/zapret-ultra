@@ -1,0 +1,43 @@
+name: Audit
+
+# Статический аудит сборки: то, что раньше проверялось руками и попадало
+# в текст релиза «на честном слове». Теперь это условие прохождения CI.
+#
+# Локально: python .github/scripts/audit.py
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Проверки сборки
+    runs-on: ubuntu-latest
+    steps:
+      - name: Забрать код
+        uses: actions/checkout@v5
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Установить парсер Lua
+        run: python -m pip install --quiet luaparser
+
+      - name: Аудит
+        run: python .github/scripts/audit.py
+
+      - name: Проверить манифест вручную
+        # Дублирует проверку из аудита штатными средствами ОС —
+        # другая реализация ловит ошибки в самой проверке.
+        run: sha256sum -c SHA256SUM.txt
