@@ -225,13 +225,18 @@ jobs:
           try {
             $title = "ZAPRET ULTRA $env:VERSION — обход DPI для YouTube, Discord и Telegram"
 
-            gh release view $env:TAG *> $null
-            if ($LASTEXITCODE -ne 0) {
+            # ВАЖНО: gh release view не находит черновики (API /releases/tags/ их не отдаёт),
+            # поэтому наличие релиза проверяем по списку — он черновики включает.
+            $known = gh release list --limit 200 --json tagName
+            if ($LASTEXITCODE -ne 0) { throw "gh release list завершился с кодом $LASTEXITCODE" }
+            $tags = @(($known | ConvertFrom-Json) | ForEach-Object { $_.tagName })
+
+            if ($tags -contains $env:TAG) {
+              Write-Host "Релиз $env:TAG уже есть (возможно, черновик) — обновляю файл и описание."
+            } else {
               Write-Host "Релиза $env:TAG нет — создаю черновик."
               gh release create $env:TAG --draft --title $title --notes-file $env:NOTES_PATH
               if ($LASTEXITCODE -ne 0) { throw "gh release create завершился с кодом $LASTEXITCODE" }
-            } else {
-              Write-Host "Релиз $env:TAG найден, обновляю файл."
             }
 
             Write-Host "Загружаю $env:ZIP_PATH"
