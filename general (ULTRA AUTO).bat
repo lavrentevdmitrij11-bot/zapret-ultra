@@ -3,7 +3,7 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA v2.1.2
+::  ZAPRET ULTRA v2.1.3
 ::  Best combined strategy: FAKE TLS AUTO + EXP + ALT14
 ::  - QUIC v1->v2 upgrade (quic-upgrade.lua)
 ::  - YouTube WS (wssize compensate/retry) - ON by default

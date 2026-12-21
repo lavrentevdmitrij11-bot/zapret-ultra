@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=2.1.2"
+set "LOCAL_VERSION=2.1.3"
 :: core version without build suffix - used for upstream comparison only
 set "CORE_VERSION=2.0.0"
 
