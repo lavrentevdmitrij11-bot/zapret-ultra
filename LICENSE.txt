@@ -4,7 +4,7 @@ Copyright (c) 2016-2026 bol-van (original "zapret" / "zapret2" core, https://git
 Copyright (c) 2024-2026 Flowseal (original "zapret-discord-youtube" Windows package, https://github.com/Flowseal/zapret-discord-youtube)
 Copyright (c) 2026 ZAPRET ULTRA contributors (modifications and additions: ULTRA strategies,
     AUTO-PICK / SPEEDTEST / TOOLS / GUI / watchdog / net-autostart scripts, extended domain
-    lists, Telegram and Rostelecom profiles, documentation)
+    lists, Rostelecom profile, documentation, removal of the Telegram profile)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
