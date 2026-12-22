@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=2.3.1"
+set "LOCAL_VERSION=2.3.2"
 :: Version of the Flowseal package this build is based on (its release tag).
 set "BASE_VERSION=2.0.0"
 :: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
@@ -115,6 +115,12 @@ echo      0. Exit
 echo.
 
 set /p "menu_choice=   Select option (0-13): "
+:: Ввод проверяем до перехода: пустая строка, пробелы и мусор вроде "1&2"
+:: раньше уводили в случайную ветку, а "13x" молча ничего не делал.
+:: Теперь всё, кроме цифр, просто возвращает в меню.
+for /f "delims=0123456789" %%A in ("!menu_choice!") do set "menu_choice="
+if not defined menu_choice goto menu
+
 
 if "%menu_choice%"=="1" goto service_install
 if "%menu_choice%"=="2" goto service_remove
@@ -536,10 +542,10 @@ echo:
 :: Cyrillic path
 powershell -NoProfile -Command "if ('%~dp0' -match '[\u0430-\u044F\u0410-\u042F\u0451\u0401]') { exit 0 } else { exit 1 }"
 if !errorlevel!==0 (
-    :: С 2.3.1 сборка с такими путями работает: все пути в стратегиях абсолютные,
+    :: С версии 2.3 сборка с такими путями работает: все пути в стратегиях абсолютные,
     :: а переход в рабочий каталог не может прервать запуск. Поэтому это справка,
     :: а не предупреждение.
-    call :PrintGreen "[i] The path contains Cyrillic characters - supported since 2.3.1"
+    call :PrintGreen "[i] The path contains Cyrillic characters - supported since v2.3"
     call :PrintGreen "    If something still fails, move the folder to C:\zapret and retry"
 ) else (
     call :PrintGreen "Cyrillic path check passed"
