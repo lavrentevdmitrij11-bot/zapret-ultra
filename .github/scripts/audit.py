@@ -107,7 +107,7 @@ def check_versions() -> None:
     ipv4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?\b")
     triple = re.compile(r"\b[vV]?(\d+\.\d+\.\d+)\b")
 
-    consumers = ["START.bat", "TOOLS.bat", "service.bat", "utils/gui.ps1",
+    consumers = ["START.bat", "service.bat", "utils/gui.ps1",
                  "docs/ИНСТРУКЦИЯ.html", "README.md"]
     consumers += sorted(f for f in os.listdir(ROOT)
                         if f.startswith("general (ULTRA") and f.endswith(".bat"))
@@ -470,6 +470,23 @@ def check_hygiene(files: list[str]) -> None:
                 fail(f"{rel}: подозрительная конструкция '{token}'")
 
 
+def check_no_junk(files: list[str]) -> None:
+    """С 2.3.0 сборка не пишет логи и бэкапы.
+
+    Раньше в архиве и рядом с ним копились `*.log`, `backup\config-*` и копии
+    списков. Теперь такие файлы — признак того, что кто-то снова начал писать
+    журнал или положил мусор в архив вручную.
+    """
+    junk_suffix = (".log", ".backup", ".bak", ".old", ".tmp")
+    junk_dirs = {"backup", "logs", "log", "temp", "tmp"}
+    for rel in files:
+        parts = rel.split("/")
+        if any(part.lower() in junk_dirs for part in parts[:-1]):
+            fail(f"{rel}: файл в папке для логов/бэкапов — сборка их не создаёт")
+        if rel.lower().endswith(junk_suffix):
+            fail(f"{rel}: файл лога/бэкапа в сборке")
+
+
 def check_release_counts(files: list[str]) -> None:
     """Числа в тексте релиза должны совпадать с тем, что лежит в репозитории.
 
@@ -538,6 +555,7 @@ def main() -> int:
 
     check_eol_policy(files)
     check_release_counts(files)
+    check_no_junk(files)
     check_manifest(files)
     check_hygiene(files)
 

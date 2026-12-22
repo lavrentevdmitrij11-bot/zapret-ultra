@@ -148,10 +148,6 @@ if not exist "%LISTS_PATH%list-exclude-user.txt" (
     echo domain.example.abc>"%LISTS_PATH%list-exclude-user.txt"
 )
 
-:: The engine appends to this log while the AUTO strategy runs.
-:: Without a cap it grows for as long as the bypass stays up.
-if exist "%LISTS_PATH%list-auto.log" for %%F in ("%LISTS_PATH%list-auto.log") do if %%~zF GTR 1048576 del /f /q "%LISTS_PATH%list-auto.log" >nul 2>&1
-
 exit /b
 
 
@@ -427,8 +423,6 @@ cls
 :: Build and core versions (first thing support needs)
 call :PrintGreen "Zapret is installed in: '%~dp0'"
 echo   Build: %LOCAL_VERSION%   Base (Flowseal): %BASE_VERSION%   Core zapret2: %CORE_VERSION%
-:: Disk footprint: only logs and backups grow over time, so show them first.
-for /f "usebackq delims=" %%S in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\disk-usage.ps1"`) do echo   Disk: %%S
 echo:
 
 :: Base Filtering Engine
@@ -1307,18 +1301,21 @@ if errorlevel 1 (
     goto menu
 )
 
-:: Replace only after validation; keep the old list as .backup (ipset_switch restores from it).
-if exist "%listFile%" copy /y "%listFile%" "%listFile%.backup" >nul 2>&1
+:: Replace only after validation. No copy of the old file is kept: the download
+:: already sits in TEMP, so a failed move leaves the working list untouched.
 move /y "%tempFile%" "%listFile%" >nul 2>&1
 if errorlevel 1 (
-    call :PrintRed "Could not replace ipset-all.txt. Restoring the previous list from backup."
-    if exist "%listFile%.backup" copy /y "%listFile%.backup" "%listFile%" >nul 2>&1
+    call :PrintRed "Could not replace ipset-all.txt. Your previous list is still in place."
+    if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
     echo.
     pause
     goto menu
 )
 
-call :PrintGreen "ipset-all updated: !newCount! lines. Backup: lists\ipset-all.txt.backup"
+:: A leftover .backup would restore a stale list when IPSet is toggled back on.
+if exist "%listFile%.backup" del /f /q "%listFile%.backup" >nul 2>&1
+
+call :PrintGreen "ipset-all updated: !newCount! lines."
 
 pause
 goto menu

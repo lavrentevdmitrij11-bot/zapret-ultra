@@ -158,10 +158,10 @@ $boxGame.SetBounds(524, 208, 160, 24)
 
 # ---------- быстрые действия ----------
 $actions = @(
-    @{ t = 'Автоподбор';        x = 24;  y = 248; f = 'AUTO-PICK.bat';  c = $C.panel2 },
-    @{ t = 'Замер скорости';    x = 260; y = 248; f = 'SPEEDTEST.bat';  c = $C.panel2 },
-    @{ t = 'Исследование';      x = 496; y = 248; f = 'research';       c = $C.panel2 },
-    @{ t = 'Инструменты';       x = 732; y = 248; f = 'TOOLS.bat';      c = $C.panel2 }
+    @{ t = 'Автоподбор';        x = 24;  y = 248; f = 'autopick';   c = $C.panel2 },
+    @{ t = 'Замер скорости';    x = 260; y = 248; f = 'speedtest';  c = $C.panel2 },
+    @{ t = 'Исследование';      x = 496; y = 248; f = 'research';   c = $C.panel2 },
+    @{ t = 'Инструменты';       x = 732; y = 248; f = 'tools';      c = $C.panel2 }
 )
 $actionButtons = @()
 foreach ($a in $actions) {
@@ -179,7 +179,7 @@ foreach ($a in $actions) {
 
 $actions2 = @(
     @{ t = 'Служба и IPSet'; x = 24;  f = 'service.bat' },
-    @{ t = 'Ярлыки с иконками'; x = 260; f = 'ICONS.bat' },
+    @{ t = 'Ярлыки с иконками'; x = 260; f = 'shortcuts' },
     @{ t = 'Инструкция'; x = 496; f = 'docs' },
     @{ t = 'Открыть папку'; x = 732; f = 'folder' }
 )
@@ -377,11 +377,20 @@ $boxGame.Add_Click({
     } catch { Say 'Не удалось изменить Game Filter.' 'err' }
 })
 
+function Start-Ps([string]$script, [string[]]$extra = @()) {
+    $argv = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + (Join-Path $utils $script) + '"')) + $extra
+    Start-Process -FilePath 'powershell.exe' -ArgumentList $argv | Out-Null
+}
+
 foreach ($b in $actionButtons) {
     $b.Add_Click({
         $tag = $this.Tag
         switch ($tag) {
-            'research'  { Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + (Join-Path $utils 'research.ps1') + '"')) | Out-Null; Say 'Открыто исследование блокировок.' }
+            'research'  { Start-Ps 'research.ps1'; Say 'Открыто исследование блокировок.' }
+            'autopick'  { Start-Ps 'auto-pick.ps1' @('-Only','*ULTRA*','-Warmup','7'); Say 'Автоподбор запущен в отдельном окне (~4 минуты).' }
+            'speedtest' { Start-Ps 'speedtest.ps1'; Say 'Замер скорости запущен в отдельном окне.' }
+            'shortcuts' { Start-Ps 'shortcuts.ps1'; Say 'Ярлыки пересозданы в папке shortcuts.' }
+            'tools'     { Start-Process -FilePath (Join-Path $root 'START.bat') -WorkingDirectory $root | Out-Null; Say 'Открыто меню: пункт 8 — инструменты.' }
             'docs'      { $p = Join-Path $root 'docs\ИНСТРУКЦИЯ.html'; if (Test-Path -LiteralPath $p) { Start-Process $p }; Say 'Открыта инструкция.' }
             'folder'    { Start-Process -FilePath $root; Say 'Открыта папка сборки.' }
             default     { Start-Bat $tag }

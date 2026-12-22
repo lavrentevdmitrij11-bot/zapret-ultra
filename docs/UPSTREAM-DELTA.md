@@ -32,7 +32,8 @@
 - порядок «сначала путь, потом `chcp 437`» в `service_install` и `replace_active_fakes`;
 - `:youtube_ws_status` валидирует режим и откатывается на `ws-disorder`;
 - `:service_check_updates` кэширует ответ на сутки (`utils\update-check.txt`);
-- ротация `lists\list-auto.log` при старте стратегии.
+- `ipset_update` больше не делает копию старого списка: скачивание идёт в TEMP,
+  замена — только после проверки.
 
 ### `lua/`
 
@@ -43,14 +44,16 @@
 
 - `general (ULTRA)*.bat` — 6 стратегий: ULTRA, MAX, FAST, NOQUIC, ROSTELECOM, AUTO.
 - `utils/` — панель `gui.ps1`, автоподбор, сторож, исследование, скорость,
-  уборка (`cleanup.ps1`), размер папки (`disk-usage.ps1`), скрытый лаунчер
-  (`run-hidden.vbs`).
-- `shortcuts/`, `icons/`, `docs/`, `TOOLS.bat`, `SPEEDTEST.bat`, `GUI.bat`, `TRAY.bat`,
-  `AUTO-PICK.bat`, `ICONS.bat`, `BAT-ICONS.bat`.
+  скрытый лаунчер (`run-hidden.vbs`).
+- `shortcuts/`, `icons/`, `docs/`, `GUI.bat`. Всё остальное меню — внутри `START.bat`:
+  с 2.3.0 нет отдельных `TOOLS.bat`, `AUTO-PICK.bat`, `SPEEDTEST.bat`, `TRAY.bat`,
+  `ICONS.bat`, `BAT-ICONS.bat`.
 - `.github/` — аудит и автосборка релиза.
 
 ## Чего у нас больше нет
 
+- Логи и бэкапы (`backup\config-*`, `utils\auto-pick.log`, `utils\watchdog.log`,
+  `lists\list-auto.log`) — не создаются с 2.3.0. Старые удаляются при первом запуске.
 - `general (ULTRA TELEGRAM).bat` и `lists/ipset-telegram.txt` — удалены в 2.3.0.
   Профиль помогал только при блокировке по признакам протокола; при блокировке
   по IP нужен MTProxy, и обещать обратное нечестно.

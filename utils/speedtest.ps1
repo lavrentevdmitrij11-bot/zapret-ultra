@@ -7,7 +7,7 @@
       - доступность googlevideo / Discord CDN / Telegram DC
     Используется AUTO-PICK для выбора самой БЫСТРОЙ стратегии.
 
-    Запуск вручную: SPEEDTEST.bat  или
+    Запуск вручную: START.bat -> 9  или
       powershell -File utils\speedtest.ps1 [-Bytes 3000000] [-Quiet]
 #>
 [CmdletBinding()]

@@ -8,7 +8,7 @@
       • каждому ярлыку — своя иконка, рабочая папка и запуск от администратора
       • у ярлыка START.bat — иконка zapret.ico
 
-    Запуск: START.bat → 13   (или powershell -File utils\shortcuts.ps1)
+    Запуск: START.bat → 8 → 14   (или powershell -File utils\shortcuts.ps1)
     Ничего не удаляет и не меняет в системных настройках.
 #>
 [CmdletBinding()]
@@ -46,13 +46,7 @@ if (-not (Test-Path -LiteralPath $icons)) {
 # ---- соответствие «файл .bat → иконка» ----
 $map = @{
     'START.bat'                        = 'zapret.ico'
-    'AUTO-PICK.bat'                    = 'auto-pick.ico'
-    'SPEEDTEST.bat'                    = 'speedtest.ico'
-    'TOOLS.bat'                        = 'tools.ico'
     'GUI.bat'                          = 'gui.ico'
-    'TRAY.bat'                         = 'tray.ico'
-    'ICONS.bat'                        = 'icons.ico'
-    'BAT-ICONS.bat'                    = 'icons.ico'
     'service.bat'                      = 'service.ico'
 }
 

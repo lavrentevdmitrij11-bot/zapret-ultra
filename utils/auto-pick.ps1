@@ -45,18 +45,9 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path (Join-Path $root 'bin\winws2.exe'))) { $root = (Get-Location).Path }
 $utils = Join-Path $root 'utils'
 $targetsFile = Join-Path $utils 'targets.txt'
-$resultFile  = Join-Path $utils 'auto-pick-result.txt'
-$logFile     = Join-Path $utils 'auto-pick.log'
-# Лог не должен расти бесконечно: держим последние ~256 КБ.
-if ((Test-Path -LiteralPath $logFile) -and (Get-Item -LiteralPath $logFile).Length -gt 256KB) {
-    $tail = @(Get-Content -LiteralPath $logFile -Tail 200 -Encoding UTF8)
-    Set-Content -LiteralPath $logFile -Value $tail -Encoding UTF8
-}
-
+# Ничего не пишем на диск: всё видно в этом окне, чистить потом нечего.
 function Write-Log([string]$msg) {
-    $line = "[{0:HH:mm:ss}] {1}" -f (Get-Date), $msg
-    Write-Host $line
-    Add-Content -LiteralPath $logFile -Value $line -Encoding UTF8
+    Write-Host ("[{0:HH:mm:ss}] {1}" -f (Get-Date), $msg)
 }
 
 function Test-Admin {
@@ -146,7 +137,6 @@ Write-Host " Целей                : $($targets.Count)  ($($targets -join ',
 Write-Host " Прогрев / таймаут    : ${Warmup}s / ${TimeoutMs}ms   раундов: $Round"
 Write-Host ""
 
-"" | Set-Content -LiteralPath $resultFile -Encoding UTF8
 Write-Log "=== AUTO-PICK START ==="
 
 # базовая линия без zapret (для сравнения)
@@ -230,9 +220,6 @@ $rep = foreach ($row in $sorted) {
 }
 $rep | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
 
-$sorted | ForEach-Object {
-    "{0} | {1}/{2} | {3} Кбит/с | {4} ms | {5}" -f $_.Strategy, $_.Ok, $_.Of, $_.Kbps, $_.AvgMs, $_.Failed
-} | Set-Content -LiteralPath $resultFile -Encoding UTF8
 
 $best = $sorted | Select-Object -First 1
 if (-not $best) { Write-Host "Ни одна стратегия не запустилась. Проверьте права и антивирус." -ForegroundColor Red; exit 1 }

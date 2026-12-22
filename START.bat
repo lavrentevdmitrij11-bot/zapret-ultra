@@ -1,22 +1,24 @@
 @echo off
 chcp 65001 > nul
 :: 65001 - UTF-8
-:: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt
+:: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
 ::  ZAPRET ULTRA :: ГЛАВНОЕ МЕНЮ
-::  Всё управление — отсюда. Пункты 1-3 подходят любому
-::  пользователю и любому провайдеру.
+::  Один вход на всю сборку: включить, подобрать, настроить,
+::  инструменты, скорость, исследование.
+::  Отдельные TOOLS / AUTO-PICK / SPEEDTEST / TRAY / ICONS
+::  больше не нужны - всё здесь, в пунктах 2 и 8-10.
 :: ============================================================
 setlocal EnableDelayedExpansion
 
 :: ---- права администратора ------------------------------------------------
-:: WinDivert — это драйвер, без администратора обход не запустится в принципе.
+:: WinDivert - это драйвер, без администратора обход не запустится в принципе.
 :: Поднимаем права один раз здесь, чтобы дальше не было UAC на каждое действие.
 if defined ZAPRET_ADMIN_OK goto have_admin
 fltmc >nul 2>&1 && goto have_admin
 net session >nul 2>&1 && goto have_admin
 echo.
-echo   Нужны права администратора — запрашиваю UAC.
+echo   Нужны права администратора - запрашиваю UAC.
 echo   Без них драйвер WinDivert не сможет перехватывать пакеты.
 set "ZAPRET_ADMIN_OK=1"
 powershell -NoProfile -Command "Start-Process 'cmd.exe' -ArgumentList '/c \"\"%~f0\"\"' -Verb RunAs"
@@ -27,15 +29,26 @@ set "ZAPRET_ADMIN_OK=1"
 cd /d "%~dp0"
 title ZAPRET ULTRA 2.3.0
 
-:: ярлыки с иконками: в архиве они уже есть (относительные пути),
-:: при первом запуске пересобираем с абсолютными — так иконки гарантированно видны
+set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\tools.ps1" -Action"
+set "NET=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\net-autostart.ps1" -Action"
+set "SHORT=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\shortcuts.ps1""
+set "SPEED=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\speedtest.ps1""
+set "AUTO=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\auto-pick.ps1""
+
+:: ---- уборка наследия прошлых версий --------------------------------------
+:: До 2.3.0 сборка писала логи и бэкапы. Теперь они не создаются, но у тех,
+:: кто обновляется, старые файлы уже лежат - убираем один раз.
+if not exist "%~dp0utils\clean.done" call :clean_legacy
+
+:: ярлыки с иконками: в архиве они уже есть (относительные пути)
+:: при первом запуске пересобираем с абсолютными - так иконки не отваливаются
 if not exist "%~dp0utils\shortcuts.done" (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\shortcuts.ps1" -Quiet
+    %SHORT% -Quiet
     if not errorlevel 1 echo. > "%~dp0utils\shortcuts.done"
 )
 
-:: значок сборки на ВСЕ .bat (только текущий пользователь, без админа).
-:: откат: BAT-ICONS.bat -> 2. Если путь к папке сменился — значок переставится сам.
+:: значок сборки на ВСЕ .bat (только текущий пользователь, без админа)
+:: откат: меню -> 8 -> 16. Если путь к папке сменился - значок переприменится
 if not exist "%~dp0utils\baticons.off" (
     set "CURICO="
     for /f "tokens=2,*" %%A in ('reg query "HKCU\Software\Classes\batfile\DefaultIcon" /ve 2^>nul ^| findstr /i "REG_"') do set "CURICO=%%B"
@@ -57,44 +70,42 @@ echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚�
 echo   2.3.0  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
 echo.
-echo   БЫСТРЫЙ СТАРТ
-echo      1. Включить обход сейчас      (лучшая универсальная стратегия)
-echo      2. Подобрать под провайдера     (автоподбор, 2-15 минут)
-echo      3. Настроить всё за меня       (DNS + IPSet + автозапуск)
+echo   БЫСТРО
+echo      1. Включить обход             (лучшая универсальная стратегия)
+echo      2. Подобрать под провайдера     (автоподбор, 4-15 минут)
+echo      3. Настроить всё за меня        (DNS + IPSet + автозапуск)
 echo.
-echo   РАСШИРЕННОЕ
-echo      4. Выбрать стратегию           (30 вариантов)
-echo      5. Поставить в службу          (автозапуск с Windows)
-echo      6. Скорость и тесты            (замер + проверка узлов)
-echo      7. Инструменты                 (DNS, TCP, сторож, бэкап)
-echo      8. Панель управления           (графический интерфейс - мышью)
-echo      9. Трей + горячая клавиша      (Ctrl+Alt+Z)
-echo      10. Служба и диагностика        (service.bat)
-echo      11. Инструкция                  (открыть руководство)
-echo      12. Исследование блокировок     (что именно режет провайдер)
-echo      13. Ярлыки с иконками          (обновить папку shortcuts - иконки уже в архиве)
+echo   УПРАВЛЕНИЕ
+echo      4. Выбрать стратегию            (30 вариантов)
+echo      5. Панель мышью                 (графический интерфейс)
+echo      6. Иконка в трее + Ctrl+Alt+Z
+echo      7. Служба и диагностика         (service.bat)
+echo.
+echo   ЕЩЁ
+echo      8. Инструменты                  (DNS, TCP, сторож, автозапуск, ярлыки)
+echo      9. Замер скорости
+echo     10. Исследование блокировок
+echo     11. Инструкция
 echo.
 echo      0. Выход
 echo.
 set "c="
-set /p "c=   Ваш выбор (0-13, по умолчанию 1): "
+set /p "c=   Ваш выбор (0-11, по умолчанию 1): "
 if not defined c set "c=1"
 :: ввод пропускаем только из цифр: защита от & | < > " и мусора
 for /f "delims=0123456789" %%A in ("!c!") do set "c=1"
 
 if "!c!"=="1"  goto run_best
-if "!c!"=="2"  goto autopick
+if "!c!"=="2"  goto autopick_menu
 if "!c!"=="3"  goto firstrun
 if "!c!"=="4"  goto pick_strategy
-if "!c!"=="5"  goto service
-if "!c!"=="6"  goto speedtest
-if "!c!"=="7"  goto tools
-if "!c!"=="8"  ( start "" "%~dp0GUI.bat" & goto menu )
-if "!c!"=="9"  ( start "" "%~dp0TRAY.bat" & goto menu )
-if "!c!"=="10" ( start "" "%~dp0service.bat" & goto menu )
-if "!c!"=="11" ( start "" "%~dp0docs\ИНСТРУКЦИЯ.html" & goto menu )
-if "!c!"=="12" goto research
-if "!c!"=="13" goto icons
+if "!c!"=="5"  goto gui
+if "!c!"=="6"  goto tray
+if "!c!"=="7"  goto service
+if "!c!"=="8"  goto tools_menu
+if "!c!"=="9"  goto speedtest
+if "!c!"=="10" goto research
+if "!c!"=="11" goto docs
 if "!c!"=="0"  exit /b
 goto menu
 
@@ -119,12 +130,35 @@ echo   Не помогло? Пункт 2 - автоподбор под ваше�
 pause
 goto menu
 
-:autopick
-start "" "%~dp0AUTO-PICK.bat"
-goto menu
+:: ------------------------------------------------------------
+:autopick_menu
+cls
+echo.
+echo   ПОДБОР СТРАТЕГИИ
+echo   ----------------------------------------
+echo      1. Быстрый      (только ULTRA + скорость, ~4 мин)
+echo      2. Полный       (все 30 + скорость, ~15 мин)
+echo      3. Точный       (все, два раунда, ~25 мин)
+echo      4. Только рейтинг  (ничего не запускать)
+echo      5. Без замера скорости (только доступность, ~6 мин)
+echo      0. Назад
+echo.
+set "a="
+set /p "a=   Выбор (0-5, по умолчанию 1): "
+if not defined a set "a=1"
+for /f "delims=0123456789" %%A in ("!a!") do set "a=1"
+
+if "!a!"=="0" goto menu
+if "!a!"=="1" ( %AUTO% -Only "*ULTRA*" -Warmup 7 & goto after_action )
+if "!a!"=="2" ( %AUTO% -Warmup 8 & goto after_action )
+if "!a!"=="3" ( %AUTO% -Warmup 8 -Round 2 & goto after_action )
+if "!a!"=="4" ( %AUTO% -Warmup 7 -NoLaunch & goto after_action )
+if "!a!"=="5" ( %AUTO% -Warmup 7 -NoSpeed & goto after_action )
+goto autopick_menu
 
 :firstrun
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\firstrun.ps1"
+pause
 goto menu
 
 :pick_strategy
@@ -163,27 +197,129 @@ if errorlevel 1 (echo   [!] Не запустилось. Смени страте
 pause
 goto menu
 
-:speedtest
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\speedtest.ps1"
-pause
+:: ------------------------------------------------------------
+:gui
+start "" "%~dp0GUI.bat"
 goto menu
 
-:tools
-call "%~dp0TOOLS.bat"
-goto menu
-
-:research
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\research.ps1"
-goto menu
-
-:icons
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\shortcuts.ps1"
+:tray
+wscript //B //Nologo "%~dp0utils\run-hidden.vbs" "powershell -NoProfile -ExecutionPolicy Bypass -File ""%~dp0utils\tray.ps1"""
+echo.
+echo   [OK] Иконка в трее запущена.
+echo        Двойной клик - панель, Ctrl+Alt+Z - включить/выключить.
+timeout /t 2 >nul
 goto menu
 
 :service
 call "%~dp0service.bat"
 chcp 65001 >nul
 goto menu
+
+:speedtest
+%SPEED%
+pause
+goto menu
+
+:research
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\research.ps1"
+goto menu
+
+:docs
+start "" "%~dp0docs\ИНСТРУКЦИЯ.html"
+goto menu
+
+:: ------------------------------------------------------------
+:tools_menu
+cls
+echo.
+echo   ИНСТРУМЕНТЫ
+echo   ----------------------------------------
+echo   :: DNS (лечит блокировки на уровне DNS)
+echo      1. Secure DNS: Cloudflare (1.1.1.1)
+echo      2. Secure DNS: Google (8.8.8.8)
+echo      3. Secure DNS: Quad9 (9.9.9.9)
+echo      4. Вернуть DNS провайдера
+echo      5. Сбросить DNS-кэш
+echo.
+echo   :: СЕТЬ
+echo      6. Тюнинг TCP под стриминг и обход DPI
+echo      7. Сброс сетевых настроек к умолчанию
+echo.
+echo   :: АВТОМАТИКА
+echo      8. Сторожевой таймер (проверка каждые 5 мин)
+echo      9. Убрать сторожевой таймер
+echo     10. Автозапуск при подключении к Wi-Fi / сети
+echo     11. Убрать автозапуск по сети
+echo     12. Состояние всей системы
+echo.
+echo   :: ПРОЧЕЕ
+echo     13. Показать авто-список заблокированных доменов
+echo     14. Пересоздать ярлыки с иконками
+echo     15. Значок сборки на все .bat
+echo     16. Вернуть стандартный значок .bat
+echo.
+echo      0. Назад
+echo.
+set "t="
+set /p "t=   Выбор (0-16): "
+if not defined t goto menu
+for /f "delims=0123456789" %%A in ("!t!") do goto menu
+
+if "!t!"=="0"  goto menu
+if "!t!"=="1"  ( %PS% doh-cloudflare   & goto after_action )
+if "!t!"=="2"  ( %PS% doh-google       & goto after_action )
+if "!t!"=="3"  ( %PS% doh-quad9        & goto after_action )
+if "!t!"=="4"  ( %PS% doh-off          & goto after_action )
+if "!t!"=="5"  ( %PS% dns-flush        & goto after_action )
+if "!t!"=="6"  ( %PS% tcp-optimize     & goto after_action )
+if "!t!"=="7"  ( %PS% tcp-default      & goto after_action )
+if "!t!"=="8"  ( %PS% watchdog-install & goto after_action )
+if "!t!"=="9"  ( %PS% watchdog-remove  & goto after_action )
+if "!t!"=="10" ( %NET% install         & goto after_action )
+if "!t!"=="11" ( %NET% remove          & goto after_action )
+if "!t!"=="12" ( %PS% status & %NET% status & goto after_action )
+if "!t!"=="13" ( %PS% auto-hosts       & goto after_action )
+if "!t!"=="14" ( %SHORT% -OpenFolder   & goto after_action )
+if "!t!"=="15" goto baticons_on
+if "!t!"=="16" goto baticons_off
+goto tools_menu
+
+:baticons_on
+if exist "%~dp0icons\zapret.ico" (
+    if exist "%~dp0utils\baticons.off" del "%~dp0utils\baticons.off" >nul 2>&1
+    reg add "HKCU\Software\Classes\batfile\DefaultIcon" /ve /t REG_EXPAND_SZ /d "%~dp0icons\zapret.ico" /f >nul 2>&1
+    ie4uinit.exe -show >nul 2>&1
+    echo.
+    echo   [OK] Значок сборки стоит на всех .bat этого пользователя.
+    echo        Свой значок у каждого .bat не бывает - только у ярлыков.
+) else (
+    echo.
+    echo   [!] Нет icons\zapret.ico - распакуйте архив целиком.
+)
+goto after_action
+
+:baticons_off
+reg delete "HKCU\Software\Classes\batfile\DefaultIcon" /f >nul 2>&1
+if not exist "%~dp0utils" md "%~dp0utils" >nul 2>&1
+echo. > "%~dp0utils\baticons.off"
+ie4uinit.exe -show >nul 2>&1
+echo.
+echo   [OK] Возвращён стандартный значок Windows.
+goto after_action
+
+:after_action
+echo.
+pause
+goto menu
+
+:: ------------------------------------------------------------
+:clean_legacy
+if exist "%~dp0backup" rd /s /q "%~dp0backup" >nul 2>&1
+del /f /q "%~dp0utils\*.log" >nul 2>&1
+del /f /q "%~dp0utils\auto-pick-result.txt" >nul 2>&1
+del /f /q "%~dp0lists\list-auto.log" >nul 2>&1
+echo. > "%~dp0utils\clean.done"
+exit /b
 
 :stop_engine
 taskkill /IM winws2.exe /F >nul 2>&1

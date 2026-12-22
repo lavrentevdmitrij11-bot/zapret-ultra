@@ -2,21 +2,21 @@
     (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt
     ZAPRET ULTRA :: TOOLS
     Дополнительные утилиты: DNS-over-HTTPS, тюнинг TCP, сторожевой таймер,
-    бэкап настроек, просмотр авто-списка доменов.
+    тюнинг TCP, просмотр авто-списка доменов.
 
     Использование:
       powershell -File utils\tools.ps1 -Action doh-cloudflare
       powershell -File utils\tools.ps1 -Action watchdog-install
     Action: doh-cloudflare | doh-google | doh-quad9 | doh-off | dns-flush |
             tcp-optimize | tcp-default | watchdog-install | watchdog-remove |
-            watchdog-status | backup | restore | auto-hosts | auto-log | status
+            watchdog-status | auto-hosts | status
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('doh-cloudflare','doh-google','doh-quad9','doh-off','dns-flush',
                  'tcp-optimize','tcp-default','watchdog-install','watchdog-remove',
-                 'watchdog-status','backup','restore','auto-hosts','auto-log','status')]
+                 'watchdog-status','auto-hosts','status')]
     [string]$Action
 )
 
@@ -24,7 +24,6 @@ $ErrorActionPreference = 'Continue'
 $root  = Split-Path -Parent $PSScriptRoot
 $lists = Join-Path $root 'lists'
 $utils = Join-Path $root 'utils'
-$backupDir = Join-Path $root 'backup'
 $watchdogTask = 'ZapretUltraWatchdog'
 
 function Ok($m)   { Write-Host "  [OK] $m"   -ForegroundColor Green }
@@ -167,55 +166,6 @@ function Watchdog-Status {
     else { Warn 'Сторожевой таймер не установлен' }
 }
 
-# ---------------- бэкап ----------------
-function Backup-Config {
-    if (-not (Test-Path $backupDir)) { New-Item -ItemType Directory -Path $backupDir -Force | Out-Null }
-    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $dst = Join-Path $backupDir "config-$stamp"
-    New-Item -ItemType Directory -Path $dst -Force | Out-Null
-    $files = @(
-        'lists\list-general.txt','lists\list-google.txt','lists\list-exclude.txt',
-        'lists\list-general-user.txt','lists\list-exclude-user.txt',
-        'lists\ipset-all.txt','lists\ipset-exclude.txt','lists\ipset-exclude-user.txt',
-        'lists\list-auto.txt',
-        'utils\targets.txt','utils\youtube_ws.enabled','utils\check_updates.enabled',
-        'utils\game_filter.enabled'
-    )
-    $n = 0
-    foreach ($f in $files) {
-        $src = Join-Path $root $f
-        if (Test-Path $src) {
-            $flat = ($f -replace '\\','_')
-            Copy-Item $src (Join-Path $dst $flat) -Force
-            $n++
-        }
-    }
-    # текущая стратегия службы
-    $reg = & reg query 'HKLM\System\CurrentControlSet\Services\zapret' /v zapret-discord-youtube 2>$null
-    if ($LASTEXITCODE -eq 0) { $reg | Set-Content (Join-Path $dst 'service-strategy.txt') -Encoding UTF8 }
-    # Каждый бэкап весит ~0,6 МБ (внутри ipset-all.txt), поэтому держим только
-    # последние пять: иначе папка растёт на полгигабайта за год.
-    $extra = @(Get-ChildItem $backupDir -Directory -ErrorAction SilentlyContinue |
-               Sort-Object Name -Descending | Select-Object -Skip 5)
-    foreach ($d in $extra) { Remove-Item $d.FullName -Recurse -Force -ErrorAction SilentlyContinue }
-    if ($extra.Count -gt 0) { Write-Host "     L удалено старых бэкапов: $($extra.Count), храним последние 5" }
-
-    Ok "Бэкап: $n файлов -> $dst"
-}
-
-function Restore-Config {
-    Need-Admin
-    if (-not (Test-Path $backupDir)) { Err 'Бэкапов нет'; return }
-    $last = Get-ChildItem $backupDir -Directory | Sort-Object Name -Descending | Select-Object -First 1
-    if (-not $last) { Err 'Бэкапов нет'; return }
-    Get-ChildItem $last.FullName -File | Where-Object { $_.Name -ne 'service-strategy.txt' } | ForEach-Object {
-        $target = Join-Path $lists ($_.Name -replace '^lists_','')
-        Copy-Item $_.FullName $target -Force
-        Ok "восстановлен lists\$($_.Name -replace '^lists_','')"
-    }
-    Ok "Восстановлено из $($last.Name)"
-}
-
 # ---------------- прочее ----------------
 function Dns-Flush {
     Clear-DnsClientCache
@@ -252,16 +202,10 @@ switch ($Action) {
     'watchdog-install' { Watchdog-Install }
     'watchdog-remove'  { Watchdog-Remove }
     'watchdog-status'  { Watchdog-Status }
-    'backup'           { Backup-Config }
-    'restore'          { Restore-Config }
     'auto-hosts'       {
         $auto = Join-Path $lists 'list-auto.txt'
         if (Test-Path $auto) { Get-Content $auto | Sort-Object -Unique | Write-Host }
         else { Warn 'Авто-список пуст. Запустите general (ULTRA AUTO).bat и попользуйтесь интернетом.' }
-    }
-    'auto-log'         {
-        $log = Join-Path $lists 'list-auto.log'
-        if (Test-Path $log) { Get-Content $log -Tail 60 } else { Warn 'Лога пока нет' }
     }
     'status'           { Show-Status }
 }
