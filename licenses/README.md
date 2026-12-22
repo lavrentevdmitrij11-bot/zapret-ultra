@@ -11,7 +11,7 @@
 | **zapret-discord-youtube** (Flowseal) | `service.bat`, `general*.bat`, `lists/*`, `utils/test zapret.ps1` | **MIT** ([текст](zapret-discord-youtube-LICENSE.txt)) | Сохранить копирайт Flowseal и текст MIT |
 | **WinDivert** (Basil00) | `bin/WinDivert.dll`, `bin/WinDivert64.sys` | **LGPL-3.0 ИЛИ GPL-2.0** на выбор ([текст](WinDivert-LICENSE.txt), содержит LGPLv3 + GPLv3 + GPLv2) | Уведомить пользователя, что используется WinDivert под LGPLv3; приложить тексты LGPL и GPL; обеспечить возможность замены библиотеки (у нас DLL поставляется отдельным неизменённым файлом — условие выполняется); указать, где взять исходники |
 | **Cygwin** | `bin/cygwin1.dll` | Cygwin license (GPL-совместимая + исключение для бинарной совместимости) | Поставлять `cygwin1.dll` без изменений и указать, где взять исходный код (https://cygwin.com) |
-| **ZAPRET ULTRA** (эта сборка) | всё остальное: `AUTO-PICK.bat`, `SPEEDTEST.bat`, `TOOLS.bat`, `GUI.bat`, `general (ULTRA*).bat`, `utils/*.ps1`, `lists/*`, документация | **MIT** (см. `../LICENSE.txt`) | Сохранить `LICENSE.txt` и папку `licenses/` |
+| **ZAPRET ULTRA** (эта сборка) | всё остальное: `START.bat`, `GUI.bat`, `general (ULTRA*).bat`, `utils/*.ps1`, `lists/*`, документация | **MIT** (см. `../LICENSE.txt`) | Сохранить `LICENSE.txt` и папку `licenses/` |
 
 ## Ссылки на исходный код
 

@@ -27,7 +27,7 @@ set "LISTS=%~dp0lists\"
 set "LUA=%~dp0lua\"
 
 start "zapret: %~n0" /min "%BIN%winws2.exe" --wf-tcp-out=80,443,2053,2083,2087,2096,8443,%GameFilterTCP% --wf-udp-out=443,19294-19344,50000-50100,%GameFilterUDP% --wf-tcp-empty=1 --ipcache-hostname=1 --lua-gc=120 ^
---hostlist-auto="%LISTS%list-auto.txt" --hostlist-auto-fail-threshold=3 --hostlist-auto-fail-time=60 --hostlist-auto-debug="%LISTS%list-auto.log" ^
+--hostlist-auto="%LISTS%list-auto.txt" --hostlist-auto-fail-threshold=3 --hostlist-auto-fail-time=60 ^
 %YoutubeWSOptions% ^
 
 --blob=zero4:0x00000000 ^

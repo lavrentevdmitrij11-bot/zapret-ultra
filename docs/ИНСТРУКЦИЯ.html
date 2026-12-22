@@ -93,7 +93,7 @@
 
 <h2>Шаг 6. Поставить в службу</h2>
 <div class="step">
-  <span class="n">6</span><span class="t">START.bat → 5. Поставить в службу</span>
+  <span class="n">6</span><span class="t">START.bat → 7. Служба и диагностика</span>
   <ul>
     <li>Откроется <code>service.bat</code> → пункт <code>1. Install Service</code>.</li>
     <li>Выберите ту же стратегию, что победила в автоподборе.</li>
@@ -104,12 +104,12 @@
 <h2>Проверка результата</h2>
 <div class="step">
   <ul>
-    <li><code>SPEEDTEST.bat</code> — скорость канала, страница YouTube, ключевые узлы (зелёные = доступны).</li>
+    <li><code>START.bat → 9</code> — замер скорости: канал, страница YouTube, ключевые узлы (зелёные = доступны).</li>
     <li><code>service.bat → 13. Run Tests</code> — проверка Discord/YouTube/Cloudflare/DNS.</li>
     <li>YouTube 1080p без остановок, голос в Discord чистый, вложения открываются.</li>
   </ul>
   <p style="margin:14px 0 0;color:#8a8f98;font-size:14px">
-    Проверки достижимости (<code>SPEEDTEST.bat</code>, автоподбор, сторож, «Исследование блокировок»)
+    Проверки достижимости (замер скорости, автоподбор, сторож, «Исследование блокировок»)
     не сверяют TLS-сертификат: они отвечают на вопрос «доходит ли соединение», а не «тот ли это сервер».
     Иначе при DPI-фильтрации они показывали бы «недоступно» там, где доступ есть.
     Загрузка списка IPSet и проверка обновлений идут обычным HTTPS с проверкой сертификата.
@@ -120,20 +120,20 @@
 <table>
   <tr><th style="width:36%">Симптом</th><th>Что делать</th></tr>
   <tr><td>Видео 144p / бесконечная буферизация</td><td><code>service.bat → 7 → ws-disorder2</code>, затем <code>ULTRA NOQUIC</code></td></tr>
-  <tr><td>YouTube не открывается</td><td>Пункт 2 (автоподбор) + <code>TOOLS.bat → 1</code> (DoH)</td></tr>
+  <tr><td>YouTube не открывается</td><td>Пункт 2 (автоподбор) + <code>START.bat → 8 → 1</code> (DoH)</td></tr>
   <tr><td>Discord не открывается совсем</td><td><code>service.bat → 9</code> (обновить IPSet) → <code>general (ULTRA MAX).bat</code></td></tr>
   <tr><td>Голос в Discord «робот»</td><td><code>general (SIMPLE FAKE).bat</code> + <code>service.bat → 4 → udp</code></td></tr>
   <tr><td>Telegram висит на «Обновление…»</td><td> при блокировке по IP — MTProxy</td></tr>
   <tr><td>Игры лагают, пинг скачет</td><td><code>general (ULTRA FAST).bat</code>, Game Filter = disabled</td></tr>
   <tr><td>Служба не стартует</td><td><code>service.bat → 12. Run Diagnostics</code> — 15 проверок системы</td></tr>
-  <tr><td>Диск забивается логами и бэкапами</td><td><code>TOOLS.bat → 18</code> (очистка: покажет, сколько освободит, и удалит)</td></tr>
-  <tr><td>Всё сломалось после экспериментов</td><td><code>TOOLS.bat → 15</code> (бэкап) → <code>service.bat → 1</code></td></tr>
+  <tr><td>Остались логи и бэкапы от старых версий</td><td>Удаляются сами при первом запуске 2.3.0 — чистить вручную нечего</td></tr>
+  <tr><td>Всё сломалось после экспериментов</td><td><code>service.bat → 1</code> (поставить службу), затем <code>START.bat → 2</code> (автоподбор)</td></tr>
   <tr><td>Ничего не помогает</td><td>Блокировка по IP или «белые списки» — нужен прокси/VPN</td></tr>
 </table>
 
 <h2>Если хочется понять, что режет провайдер</h2>
 <div class="step">
-  <span class="n">12</span><span class="t">START.bat → 12. Исследование блокировок</span>
+  <span class="n">12</span><span class="t">START.bat → 10. Исследование блокировок</span>
   <div class="d">
     <p>Скрипт проверяет каждый ключевой узел по шести уровням и выносит вердикт:</p>
     <table>
@@ -167,13 +167,8 @@
 <table>
   <tr><th>Файл</th><th>Зачем</th></tr>
   <tr><td><code>START.bat</code></td><td>Главное меню — начните с него</td></tr>
-  <tr><td><code>ICONS.bat</code></td><td>Создаёт папку <code>shortcuts\</code> — ярлыки с иконками и запуском от админа</td></tr>
-  <tr><td><code>icons\</code></td><td>39 оригинальных иконок (.ico, 16–256 px), галерея — <code>docs\ICONS.html</code></td></tr>
-  <tr><td><code>AUTO-PICK.bat</code></td><td>Автоподбор стратегии по скорости и доступности</td></tr>
-  <tr><td><code>SPEEDTEST.bat</code></td><td>Замер скорости и проверка узлов</td></tr>
-  <tr><td><code>TOOLS.bat</code></td><td>DoH, тюнинг TCP, сторож, автозапуск, бэкап, уборка логов</td></tr>
+  <tr><td><code>icons\\</code></td><td>34 оригинальные иконки (.ico, 16–256 px), галерея — <code>docs\\ICONS.html</code></td></tr>
   <tr><td><code>GUI.bat</code></td><td>Графическая панель</td></tr>
-  <tr><td><code>TRAY.bat</code></td><td>Иконка в трее + Ctrl+Alt+Z</td></tr>
   <tr><td><code>service.bat</code></td><td>Служба, YouTube WS, Game Filter, IPSet, тесты, диагностика</td></tr>
   <tr><td><code>general*.bat</code></td><td>30 стратегий (6 ULTRA + 24 классических)</td></tr>
   <tr><td><code>lists\</code></td><td>Домены и IP: обход, исключения, личные списки</td></tr>
