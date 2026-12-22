@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ZAPRET ULTRA 2.2.0 — инструкция</title>
+<title>ZAPRET ULTRA 2.3.0 — инструкция</title>
 <style>
   body{margin:0;background:#f4f6f9;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1b1f27;line-height:1.6}
   .wrap{max-width:900px;margin:0 auto;padding:32px 22px 70px}
@@ -29,8 +29,8 @@
 <body>
 <div class="wrap">
 
-<h1>ZAPRET ULTRA 2.2.0 — инструкция</h1>
-<div class="sub">Windows 10/11 · ядро zapret2 (winws2) · обход DPI для YouTube, Discord, Telegram · лицензия MIT</div>
+<h1>ZAPRET ULTRA 2.3.0 — инструкция</h1>
+<div class="sub">Windows 10/11 · ядро zapret2 (winws2) · обход DPI для YouTube и Discordelegram · лицензия MIT</div>
 
 <div class="ok">
 <b>Самое короткое:</b> распаковать в <code>C:\zapret</code> → запустить <code>START.bat</code> → пункт <code>1</code>.
@@ -64,7 +64,7 @@
   <ul>
     <li>Переберёт стратегии, замерит доступность <b>и скорость</b>, покажет рейтинг.</li>
     <li>Победителя запустит по нажатию <span class="kbd">Y</span>.</li>
-    <li>Полный режим (все 31 стратегия) — 15–25 минут, быстрый — 4 минуты.</li>
+    <li>Полный режим (все 30 стратегий) — 15–25 минут, быстрый — 4 минуты.</li>
   </ul>
   <div class="note">Ничего не нашлось? Скорее всего блокировка по IP — тогда нужен прокси/VPN, DPI-обход тут бессилен. Проверьте также, что не включён глобальный VPN.</div>
 </div>
@@ -123,9 +123,10 @@
   <tr><td>YouTube не открывается</td><td>Пункт 2 (автоподбор) + <code>TOOLS.bat → 1</code> (DoH)</td></tr>
   <tr><td>Discord не открывается совсем</td><td><code>service.bat → 9</code> (обновить IPSet) → <code>general (ULTRA MAX).bat</code></td></tr>
   <tr><td>Голос в Discord «робот»</td><td><code>general (SIMPLE FAKE).bat</code> + <code>service.bat → 4 → udp</code></td></tr>
-  <tr><td>Telegram висит на «Обновление…»</td><td><code>general (ULTRA TELEGRAM).bat</code>, при блокировке по IP — MTProxy</td></tr>
+  <tr><td>Telegram висит на «Обновление…»</td><td> при блокировке по IP — MTProxy</td></tr>
   <tr><td>Игры лагают, пинг скачет</td><td><code>general (ULTRA FAST).bat</code>, Game Filter = disabled</td></tr>
   <tr><td>Служба не стартует</td><td><code>service.bat → 12. Run Diagnostics</code> — 15 проверок системы</td></tr>
+  <tr><td>Диск забивается логами и бэкапами</td><td><code>TOOLS.bat → 18</code> (очистка: покажет, сколько освободит, и удалит)</td></tr>
   <tr><td>Всё сломалось после экспериментов</td><td><code>TOOLS.bat → 15</code> (бэкап) → <code>service.bat → 1</code></td></tr>
   <tr><td>Ничего не помогает</td><td>Блокировка по IP или «белые списки» — нужен прокси/VPN</td></tr>
 </table>
@@ -167,14 +168,14 @@
   <tr><th>Файл</th><th>Зачем</th></tr>
   <tr><td><code>START.bat</code></td><td>Главное меню — начните с него</td></tr>
   <tr><td><code>ICONS.bat</code></td><td>Создаёт папку <code>shortcuts\</code> — ярлыки с иконками и запуском от админа</td></tr>
-  <tr><td><code>icons\</code></td><td>40 оригинальных иконок (.ico, 16–256 px), галерея — <code>docs\ICONS.html</code></td></tr>
+  <tr><td><code>icons\</code></td><td>39 оригинальных иконок (.ico, 16–256 px), галерея — <code>docs\ICONS.html</code></td></tr>
   <tr><td><code>AUTO-PICK.bat</code></td><td>Автоподбор стратегии по скорости и доступности</td></tr>
   <tr><td><code>SPEEDTEST.bat</code></td><td>Замер скорости и проверка узлов</td></tr>
-  <tr><td><code>TOOLS.bat</code></td><td>DoH, тюнинг TCP, сторож, автозапуск, бэкап</td></tr>
+  <tr><td><code>TOOLS.bat</code></td><td>DoH, тюнинг TCP, сторож, автозапуск, бэкап, уборка логов</td></tr>
   <tr><td><code>GUI.bat</code></td><td>Графическая панель</td></tr>
   <tr><td><code>TRAY.bat</code></td><td>Иконка в трее + Ctrl+Alt+Z</td></tr>
   <tr><td><code>service.bat</code></td><td>Служба, YouTube WS, Game Filter, IPSet, тесты, диагностика</td></tr>
-  <tr><td><code>general*.bat</code></td><td>31 стратегия (7 ULTRA + 24 классических)</td></tr>
+  <tr><td><code>general*.bat</code></td><td>30 стратегий (6 ULTRA + 24 классических)</td></tr>
   <tr><td><code>lists\</code></td><td>Домены и IP: обход, исключения, личные списки</td></tr>
 </table>
 

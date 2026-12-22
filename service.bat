@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=2.2.0"
+set "LOCAL_VERSION=2.3.0"
 :: Version of the Flowseal package this build is based on (its release tag).
 set "BASE_VERSION=2.0.0"
 :: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
@@ -38,6 +38,11 @@ if "%~1"=="load_youtube_ws" (
 if "%~1"=="load_user_lists" (
     call :load_user_lists
     exit /b
+)
+
+if "%~1"=="preflight" (
+    call :preflight
+    exit /b %errorlevel%
 )
 
 if "%1"=="admin" (
@@ -143,6 +148,10 @@ if not exist "%LISTS_PATH%list-exclude-user.txt" (
     echo domain.example.abc>"%LISTS_PATH%list-exclude-user.txt"
 )
 
+:: The engine appends to this log while the AUTO strategy runs.
+:: Without a cap it grows for as long as the bypass stays up.
+if exist "%LISTS_PATH%list-auto.log" for %%F in ("%LISTS_PATH%list-auto.log") do if %%~zF GTR 1048576 del /f /q "%LISTS_PATH%list-auto.log" >nul 2>&1
+
 exit /b
 
 
@@ -244,10 +253,11 @@ goto menu
 :: INSTALL =============================
 :service_install
 cls
-chcp 437 > nul
 
-:: Main
+:: Path first, codepage second. chcp 437 before touching "%~dp0" broke any
+:: path with non-ASCII characters ("The system cannot find the drive specified").
 cd /d "%~dp0"
+chcp 437 > nul
 set "BIN_PATH=%~dp0bin\"
 set "LISTS_PATH=%~dp0lists\"
 
@@ -360,7 +370,20 @@ set "GITHUB_RELEASE_API=https://api.github.com/repos/lavrentevdmitrij11-bot/zapr
 set "GITHUB_RELEASE_URL=https://github.com/lavrentevdmitrij11-bot/zapret-ultra/releases/latest"
 set "LATEST_VERSION="
 
-for /f "delims=" %%A in ('powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { (Invoke-RestMethod -Uri \"%GITHUB_RELEASE_API%\" -TimeoutSec 8).tag_name.Substring(1) } catch { exit 1 }" 2^>nul') do set "LATEST_VERSION=%%A"
+:: A strategy start must not wait 8 seconds for GitHub when the network is
+:: down: in soft mode the answer from the last 24 hours is good enough.
+:: "forfiles /D -1" matches files older than a day - no date parsing needed.
+set "ucFile=%~dp0utils\update-check.txt"
+set "ucFresh="
+if /i "%~1"=="soft" if exist "%ucFile%" (
+    forfiles /P "%~dp0utils" /M "update-check.txt" /D -1 >nul 2>&1
+    if errorlevel 1 (
+        set "ucFresh=1"
+        for /f "usebackq delims=" %%V in ("%ucFile%") do if not defined LATEST_VERSION set "LATEST_VERSION=%%V"
+    )
+)
+
+if not defined LATEST_VERSION for /f "delims=" %%A in ('powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { (Invoke-RestMethod -Uri \"%GITHUB_RELEASE_API%\" -TimeoutSec 8).tag_name.Substring(1) } catch { exit 1 }" 2^>nul') do set "LATEST_VERSION=%%A"
 
 :: Error handling - a dead network must never stop the bypass from starting.
 if not defined LATEST_VERSION (
@@ -369,6 +392,10 @@ if not defined LATEST_VERSION (
     pause
     goto menu
 )
+
+:: Remember the answer for a day: the next strategy start reuses it instead
+:: of calling api.github.com again (60 requests per hour per IP).
+if defined LATEST_VERSION if not defined ucFresh >"%ucFile%" echo %LATEST_VERSION%
 
 :: Version comparison
 if /i "%LATEST_VERSION%"=="%LOCAL_VERSION%" (
@@ -400,6 +427,8 @@ cls
 :: Build and core versions (first thing support needs)
 call :PrintGreen "Zapret is installed in: '%~dp0'"
 echo   Build: %LOCAL_VERSION%   Base (Flowseal): %BASE_VERSION%   Core zapret2: %CORE_VERSION%
+:: Disk footprint: only logs and backups grow over time, so show them first.
+for /f "usebackq delims=" %%S in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\disk-usage.ps1"`) do echo   Disk: %%S
 echo:
 
 :: Base Filtering Engine
@@ -883,6 +912,64 @@ exit /b
 exit /b
 
 
+:: PREFLIGHT ============================
+:: Checked at the start of every strategy. Catches the two failure modes that
+:: used to surface as a window that closes instantly or as "cannot find the
+:: drive specified" from a path with non-ASCII characters.
+:preflight
+setlocal EnableDelayedExpansion
+set "pf_root=%~dp0"
+
+if not exist "!pf_root!bin\winws2.exe" (
+    echo.
+    call :PrintRed "[X] bin\winws2.exe not found."
+    echo     Folder: "!pf_root!"
+    echo     The archive must be unpacked completely: bin\, lua\, lists\ all
+    echo     next to service.bat. Do not run the .bat from inside the .zip.
+    echo.
+    pause
+    endlocal & exit /b 1
+)
+if not exist "!pf_root!bin\WinDivert64.sys" (
+    echo.
+    call :PrintRed "[X] bin\WinDivert64.sys not found."
+    echo     Antivirus may have removed it. Re-unpack the archive and add
+    echo     an exclusion for this folder.
+    echo.
+    pause
+    endlocal & exit /b 1
+)
+
+:: Administrator rights: WinDivert cannot install its driver without them.
+:: fltmc is the fastest check, but it fails on systems without the filter
+:: driver manager loaded, so fall back to net session before giving up.
+set "pfAdmin="
+fltmc >nul 2>&1 && set "pfAdmin=1"
+if not defined pfAdmin net session >nul 2>&1 && set "pfAdmin=1"
+if not defined pfAdmin (
+    echo.
+    call :PrintRed "[X] Administrator rights required."
+    echo     Close this window, right-click the strategy (or START.bat) and
+    echo     choose "Run as administrator".
+    echo.
+    pause
+    endlocal & exit /b 1
+)
+
+:: A second engine on the same WinDivert filter breaks both of them.
+sc query zapret >nul 2>&1 && sc query zapret | findstr /I "RUNNING" >nul && (
+    echo.
+    call :PrintRed "[X] The bypass is already running as a Windows service."
+    echo     Run service.bat and stop the service first, then start a strategy.
+    echo.
+    pause
+    endlocal & exit /b 1
+)
+taskkill /IM winws2.exe /F >nul 2>&1
+taskkill /IM winws.exe /F >nul 2>&1
+endlocal & exit /b 0
+
+
 :: YOUTUBE WS ===========================
 :youtube_ws_status
 set "YoutubeWSFile=%~dp0utils\youtube_ws.enabled"
@@ -900,6 +987,13 @@ call :youtube_ws_mode disabled
 call :youtube_ws_mode ws-fake "--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5 --lua-desync=multidisorder:pos=1,midsld:ip_id=zero" "--blob=gz:0x00000000"
 call :youtube_ws_mode ws-disorder "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"
 call :youtube_ws_mode ws-disorder2 "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero"
+
+:: An unknown mode name (a newer version wrote it, or a typo) used to leave
+:: the profile without any ClientHello actions while the menu showed "[ ]".
+if not defined YoutubeWSMode (
+    call :PrintYellow "[!] Unknown YouTube WS mode \"%YoutubeWSRequestedMode%\" - using ws-disorder"
+    call :youtube_ws_mode ws-disorder "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"
+)
 
 if not exist "%YoutubeWSFile%" call :save_youtube_ws_settings
 if /i "%YoutubeWSMode%"=="disabled" exit /b 0
@@ -985,8 +1079,12 @@ goto menu
 
 :: REPLACE ACTIVE FAKES =================
 :replace_active_fakes
-chcp 437 > nul
 cls
+
+:: chcp after the path: the codepage switch must not happen before a
+:: non-ASCII path is used (see the note in service_install).
+cd /d "%~dp0"
+chcp 437 > nul
 
 set "BIN_PATH=%~dp0bin\"
 set "fake_count=0"
@@ -1356,6 +1454,12 @@ if exist "%SystemRoot%\System32\curl.exe" (
     powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $ErrorActionPreference='Stop'; (New-Object Net.WebClient).DownloadFile('%dlUrl%','%dlOut%')" >nul 2>&1
 )
 
+:: curl -f still writes a partial file on some errors: trust the exit code, not
+:: the presence of the file.
+if errorlevel 1 (
+    if exist "%dlOut%" del /f /q "%dlOut%" >nul 2>&1
+    endlocal & exit /b 1
+)
 if not exist "%dlOut%" ( endlocal & exit /b 1 )
 for %%F in ("%dlOut%") do if %%~zF LSS 1024 (
     del /f /q "%dlOut%" >nul 2>&1

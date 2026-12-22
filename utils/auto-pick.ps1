@@ -47,6 +47,11 @@ $utils = Join-Path $root 'utils'
 $targetsFile = Join-Path $utils 'targets.txt'
 $resultFile  = Join-Path $utils 'auto-pick-result.txt'
 $logFile     = Join-Path $utils 'auto-pick.log'
+# Лог не должен расти бесконечно: держим последние ~256 КБ.
+if ((Test-Path -LiteralPath $logFile) -and (Get-Item -LiteralPath $logFile).Length -gt 256KB) {
+    $tail = @(Get-Content -LiteralPath $logFile -Tail 200 -Encoding UTF8)
+    Set-Content -LiteralPath $logFile -Value $tail -Encoding UTF8
+}
 
 function Write-Log([string]$msg) {
     $line = "[{0:HH:mm:ss}] {1}" -f (Get-Date), $msg

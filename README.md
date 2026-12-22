@@ -1,13 +1,13 @@
 # ZAPRET ULTRA
 
-**Обход DPI-блокировок для YouTube, Discord и Telegram на Windows 10/11 — без VPN, без потери скорости.**
-31 стратегия, автоподбор под вашего провайдера, графическая панель, готовые ярлыки с иконками.
+**Обход DPI-блокировок для YouTube и Discord на Windows 10/11 — без VPN, без потери скорости.**
+30 стратегий, автоподбор под вашего провайдера, графическая панель, готовые ярлыки с иконками.
 
 > Это **модифицированная сборка**. Оригинальный Windows-пакет — [zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) (Flowseal), ядро — [zapret2](https://github.com/bol-van/zapret2) (bol-van). Проект не связан с авторами оригиналов и не является их официальным релизом. Изменения — в [CHANGELOG.md](CHANGELOG.md).
 
 **Лицензия MIT.** Это не VPN: трафик идёт напрямую, IP не скрывается, скорость не режется туннелем.
 
-*Версия сборки: **2.2.0** — что изменилось, см. [CHANGELOG.md](CHANGELOG.md).*
+*Версия сборки: **2.3.0** — что изменилось, см. [CHANGELOG.md](CHANGELOG.md).*
 
 ---
 
@@ -56,7 +56,6 @@
 | Ростелеком, SNI-фильтрация | `general (ULTRA ROSTELECOM).bat` |
 | Видео падает на 144p, душат QUIC | `general (ULTRA NOQUIC).bat` |
 | Игры, слабый ПК, низкий пинг | `general (ULTRA FAST).bat` |
-| Telegram виснет на «Обновление…» | `general (ULTRA TELEGRAM).bat` |
 | Ничего не помогло | `general (ALT*)`, `general (EXP)`, `general (FAKE TLS AUTO*)` — 24 варианта |
 
 Запускать **только одну** стратегию одновременно: `winws2` должен быть один.
@@ -75,13 +74,13 @@ TRAY.bat             трей + Ctrl+Alt+Z
 BAT-ICONS.bat        иконка сборки на все .bat (с откатом)
 ICONS.bat            пересоздать ярлыки с иконками
 service.bat          служба, YouTube WS, Game Filter, IPSet, диагностика
-general*.bat         31 стратегия (7 ULTRA + 24 классических)
-shortcuts/           40 готовых ярлыков с иконками и запуском от админа
-icons/               40 оригинальных иконок (.ico, 16–256 px)
+general*.bat         30 стратегий (6 ULTRA + 24 классических)
+shortcuts/           39 готовых ярлыков с иконками и запуском от админа
+icons/               39 оригинальных иконок (.ico, 16–256 px)
 bin/                 winws2.exe (zapret2 v1.0.9), WinDivert, фейк-пакеты
 lua/                 скрипты desync: fake, split, retry, quic-upgrade
 lists/               домены, IP-диапазоны, исключения
-utils/               движки: автоподбор, тесты, исследование, сторож
+utils/               движки: автоподбор, тесты, исследование, сторож, уборка логов
 docs/                инструкция, галерея иконок, скриншот панели
 licenses/            тексты лицензий zapret, Flowseal, WinDivert
 ```

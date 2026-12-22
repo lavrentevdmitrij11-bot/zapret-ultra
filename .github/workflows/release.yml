@@ -273,7 +273,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           try {
-            $title = "ZAPRET ULTRA $env:VERSION — обход DPI для YouTube, Discord и Telegram"
+            $title = "ZAPRET ULTRA $env:VERSION — обход DPI для YouTube и Discord"
 
             # ВАЖНО: gh release view не находит черновики (API /releases/tags/ их не отдаёт),
             # поэтому наличие релиза проверяем по списку — он черновики включает.
