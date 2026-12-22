@@ -8,8 +8,24 @@ chcp 65001 > nul
 ::  пользователю и любому провайдеру.
 :: ============================================================
 setlocal EnableDelayedExpansion
+
+:: ---- права администратора ------------------------------------------------
+:: WinDivert — это драйвер, без администратора обход не запустится в принципе.
+:: Поднимаем права один раз здесь, чтобы дальше не было UAC на каждое действие.
+if defined ZAPRET_ADMIN_OK goto have_admin
+fltmc >nul 2>&1 && goto have_admin
+net session >nul 2>&1 && goto have_admin
+echo.
+echo   Нужны права администратора — запрашиваю UAC.
+echo   Без них драйвер WinDivert не сможет перехватывать пакеты.
+set "ZAPRET_ADMIN_OK=1"
+powershell -NoProfile -Command "Start-Process 'cmd.exe' -ArgumentList '/c \"\"%~f0\"\"' -Verb RunAs"
+exit /b
+:have_admin
+set "ZAPRET_ADMIN_OK=1"
+
 cd /d "%~dp0"
-title ZAPRET ULTRA 2.2.0
+title ZAPRET ULTRA 2.3.0
 
 :: ярлыки с иконками: в архиве они уже есть (относительные пути),
 :: при первом запуске пересобираем с абсолютными — так иконки гарантированно видны
@@ -38,7 +54,7 @@ echo     ███╔╝ ███████║██████╔╝██�
 echo    ███╔╝  ██╔══██║██╔═══╝ ██╔══██╗██╔══╝     ██║
 echo   ███████╗██║  ██║██║     ██║  ██║███████╗   ██║
 echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   U L T R A
-echo   2.2.0  ·  обход DPI для YouTube, Discord, Telegram  ·  MIT
+echo   2.3.0  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
 echo.
 echo   БЫСТРЫЙ СТАРТ
@@ -47,7 +63,7 @@ echo      2. Подобрать под провайдера     (автопод�
 echo      3. Настроить всё за меня       (DNS + IPSet + автозапуск)
 echo.
 echo   РАСШИРЕННОЕ
-echo      4. Выбрать стратегию           (31 вариант)
+echo      4. Выбрать стратегию           (30 вариантов)
 echo      5. Поставить в службу          (автозапуск с Windows)
 echo      6. Скорость и тесты            (замер + проверка узлов)
 echo      7. Инструменты                 (DNS, TCP, сторож, бэкап)
@@ -121,7 +137,6 @@ echo     для Discord    - general (ULTRA MAX).bat
 echo     слабый ПК/игры - general (ULTRA FAST).bat
 echo     видео 144p     - general (ULTRA NOQUIC).bat
 echo     Ростелеком     - general (ULTRA ROSTELECOM).bat
-echo     Telegram       - general (ULTRA TELEGRAM).bat
 echo.
 set "n=0"
 for /f "delims=" %%F in ('powershell -NoProfile -Command "Get-ChildItem -LiteralPath '.' -Filter '*.bat' ^| Where-Object { $_.Name -like 'general*' } ^| Sort-Object Name ^| ForEach-Object { $_.Name }"') do (

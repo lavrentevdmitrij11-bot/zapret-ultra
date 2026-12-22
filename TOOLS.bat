@@ -3,7 +3,7 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA :: TOOLS v2.2.0
+::  ZAPRET ULTRA :: TOOLS v2.3.0
 ::  DNS-over-HTTPS, тюнинг TCP, автозапуск по Wi-Fi, сторожа,
 ::  бэкап настроек, авто-список доменов, замер скорости.
 :: ============================================================
@@ -12,6 +12,7 @@ cd /d "%~dp0"
 set PS=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\tools.ps1" -Action
 set NET=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\net-autostart.ps1" -Action
 set SPD=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\speedtest.ps1"
+set CLEAN=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\cleanup.ps1"
 
 :menu
 cls
@@ -43,6 +44,9 @@ echo      15. Восстановить последний бэкап
 echo      16. Показать авто-список заблокированных доменов
 echo      17. Показать лог авто-определения
 echo.
+echo   :: ОБСЛУЖИВАНИЕ
+echo      18. Очистить логи и бэкапы   (показывает, сколько освободит)
+echo.
 echo      0. Назад
 echo.
 set "c="
@@ -68,6 +72,7 @@ if "!c!"=="14" (%PS% backup           & goto done)
 if "!c!"=="15" (%PS% restore          & goto done)
 if "!c!"=="16" (%PS% auto-hosts       & goto done)
 if "!c!"=="17" (%PS% auto-log         & goto done)
+if "!c!"=="18" (%CLEAN%               & goto done)
 if "!c!"=="0"  exit /b
 goto menu
 

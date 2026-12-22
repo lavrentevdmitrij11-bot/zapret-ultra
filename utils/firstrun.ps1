@@ -80,7 +80,9 @@ if (-not $SkipDoh) {
 # 5. сторож
 $wd = Join-Path $utils 'watchdog.ps1'
 if (Test-Path $wd) {
-    $cmd = 'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $wd + '"'
+    $vbs = Join-Path $utils 'run-hidden.vbs'
+    $inner = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"' + $wd + '\"'
+    $cmd = 'wscript.exe //B //Nologo "' + $vbs + '" "' + $inner + '"'
     & schtasks /Create /TN 'ZapretUltraWatchdog' /TR $cmd /SC MINUTE /MO $WatchdogMinutes /RL HIGHEST /F 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) { Ok "Сторожевой таймер: каждые $WatchdogMinutes мин" } else { Warn 'Задача сторожа не создана' }
 }

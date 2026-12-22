@@ -1,4 +1,8 @@
-﻿$hasErrors = $false
+﻿# GitHub и проверяемые сайты требуют TLS 1.2; на старых Windows по умолчанию
+# может включиться TLS 1.0, и проверка показала бы ложную блокировку.
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+
+$hasErrors = $false
 
 $rootDir = Split-Path $PSScriptRoot
 $listsDir = Join-Path $rootDir "lists"

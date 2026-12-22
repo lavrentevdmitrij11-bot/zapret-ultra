@@ -142,7 +142,11 @@ function Watchdog-Install {
     Need-Admin
     $script = Join-Path $utils 'watchdog.ps1'
     if (-not (Test-Path $script)) { Err "Не найден $script"; return }
-    $cmd = 'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $script + '"'
+    # Запуск через wscript: powershell.exe -WindowStyle Hidden всё равно успевает
+    # показать консоль на старте и она мигает каждые 5 минут.
+    $vbs = Join-Path $utils 'run-hidden.vbs'
+    $inner = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"' + $script + '\"'
+    $cmd = 'wscript.exe //B //Nologo "' + $vbs + '" "' + $inner + '"'
     & schtasks /Create /TN $watchdogTask /TR $cmd /SC MINUTE /MO 5 /RL HIGHEST /F 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) {
         & schtasks /Run /TN $watchdogTask 2>&1 | Out-Null
@@ -189,6 +193,13 @@ function Backup-Config {
     # текущая стратегия службы
     $reg = & reg query 'HKLM\System\CurrentControlSet\Services\zapret' /v zapret-discord-youtube 2>$null
     if ($LASTEXITCODE -eq 0) { $reg | Set-Content (Join-Path $dst 'service-strategy.txt') -Encoding UTF8 }
+    # Каждый бэкап весит ~0,6 МБ (внутри ipset-all.txt), поэтому держим только
+    # последние пять: иначе папка растёт на полгигабайта за год.
+    $extra = @(Get-ChildItem $backupDir -Directory -ErrorAction SilentlyContinue |
+               Sort-Object Name -Descending | Select-Object -Skip 5)
+    foreach ($d in $extra) { Remove-Item $d.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($extra.Count -gt 0) { Write-Host "     L удалено старых бэкапов: $($extra.Count), храним последние 5" }
+
     Ok "Бэкап: $n файлов -> $dst"
 }
 
