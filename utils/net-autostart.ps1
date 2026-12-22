@@ -47,7 +47,8 @@ switch ($Action) {
     'install' {
         if (-not (Test-Path $watchdog)) { Err "Нет файла $watchdog"; return }
 
-        $args = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $watchdog + '"'
+        # $args - автоматическая переменная PowerShell: своё имя надёжнее
+        $wdArgs = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $watchdog + '"'
         $xml = @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -93,7 +94,7 @@ switch ($Action) {
   <Actions Context="Author">
     <Exec>
       <Command>powershell.exe</Command>
-      <Arguments>$args</Arguments>
+      <Arguments>$wdArgs</Arguments>
     </Exec>
   </Actions>
 </Task>

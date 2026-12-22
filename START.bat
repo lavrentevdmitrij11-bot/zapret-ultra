@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
@@ -27,7 +27,7 @@ exit /b
 set "ZAPRET_ADMIN_OK=1"
 
 cd /d "%~dp0"
-title ZAPRET ULTRA 2.3.1
+title ZAPRET ULTRA 2.3.2
 
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\tools.ps1" -Action"
 set "NET=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\net-autostart.ps1" -Action"
@@ -67,7 +67,7 @@ echo     ███╔╝ ███████║██████╔╝██�
 echo    ███╔╝  ██╔══██║██╔═══╝ ██╔══██╗██╔══╝     ██║
 echo   ███████╗██║  ██║██║     ██║  ██║███████╗   ██║
 echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   U L T R A
-echo   2.3.1  ·  обход DPI для YouTube и Discord  ·  MIT
+echo   2.3.2  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
 echo.
 echo   БЫСТРО
@@ -207,9 +207,21 @@ goto menu
 :tray
 wscript //B //Nologo "%~dp0utils\run-hidden.vbs" "powershell -NoProfile -ExecutionPolicy Bypass -File ""%~dp0utils\tray.ps1"""
 echo.
+timeout /t 3 >nul
+:: иконка могла не подняться (политика PowerShell, антивирус): проверяем процесс,
+:: иначе [OK] печатался даже когда в трее ничего не появилось
+powershell -NoProfile -Command "if (Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*tray.ps1*' }) { exit 0 } else { exit 1 }" >nul 2>&1
+if errorlevel 1 (
+    echo   [!] Иконка не появилась. Что делать:
+    echo       1. Запустите пункт 6 ещё раз - второй экземпляр просто закрывается.
+    echo       2. Проверьте политику PowerShell: powershell -Command "Get-ExecutionPolicy"
+    echo       3. Добавьте папку сборки в исключения антивируса.
+    pause
+    goto menu
+)
 echo   [OK] Иконка в трее запущена.
 echo        Двойной клик - панель, Ctrl+Alt+Z - включить/выключить.
-timeout /t 2 >nul
+pause
 goto menu
 
 :service
@@ -316,9 +328,15 @@ goto menu
 
 :: ------------------------------------------------------------
 :stop_all
+set "had_svc="
+sc query zapret >nul 2>&1 && set "had_svc=1"
 call :stop_engine
 echo.
-echo   [OK] Движок остановлен, служба остановлена.
+if defined had_svc (
+    echo   [OK] Движок остановлен, служба zapret остановлена.
+) else (
+    echo   [OK] Движок остановлен. Служба zapret не установлена - останавливать нечего.
+)
 echo        Панель и иконку в трее закройте сами: крестик или "Выход" в меню иконки.
 pause
 goto menu

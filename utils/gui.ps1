@@ -4,7 +4,7 @@
 
     Тёмное окно, всё управление мышью:
       • большая кнопка ВКЛЮЧИТЬ / ВЫКЛЮЧИТЬ обход
-      • статус движка и службы обновляется каждые 2 секунды
+      • статус движка и службы обновляется каждые 3 секунды
       • выбор любой из 30 стратегий списком
       • переключатели: YouTube WS, IPSet, Game Filter
       • быстрые кнопки: автоподбор, скорость, исследование, инструменты, служба, ярлыки, инструкция
@@ -66,7 +66,7 @@ $C = @{
 
 # ---------- окно ----------
 $form = New-Object Windows.Forms.Form
-$form.Text = 'ZAPRET ULTRA 2.3.1'
+$form.Text = 'ZAPRET ULTRA 2.3.2'
 $form.ClientSize = New-Object Drawing.Size(940, 660)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $C.bg
@@ -91,7 +91,7 @@ $logo.ForeColor = $C.txt
 $logo.SetBounds(24, 16, 340, 40)
 
 $sub = New-Object Windows.Forms.Label
-$sub.Text = 'обход DPI для YouTube и Discord   ·   v2.3.1   ·   MIT'
+$sub.Text = 'обход DPI для YouTube и Discord   ·   v2.3.2   ·   MIT'
 $sub.ForeColor = $C.dim
 $sub.SetBounds(26, 56, 520, 20)
 
@@ -248,6 +248,14 @@ function Get-EngineState {
     return $false
 }
 
+# Рабочий список IPSet - это файл с реальными подсетями. Заглушка
+# 203.0.113.113/32 и пустой файл означают "фильтр по IP выключен".
+function Test-IpsetReal([string]$path) {
+    if (-not $path) { return $false }
+    if (-not (Test-Path -LiteralPath $path)) { return $false }
+    try { return ((Get-Item -LiteralPath $path).Length -ge 4096) } catch { return $false }
+}
+
 function Get-StrategyList {
     $items = @()
     try {
@@ -284,6 +292,19 @@ function Stop-Engine {
     } catch { Say 'Не удалось остановить движок.' 'err' }
 }
 
+# Start-Sleep в обработчике кнопки блокирует поток интерфейса: окно 4 секунды
+# висит "не отвечает", и это выглядит как зависшая программа. Ждём движок
+# циклом с DoEvents - окно продолжает перерисовываться и успевает обновиться.
+function Wait-Engine([int]$timeoutSec = 8) {
+    $deadline = (Get-Date).AddSeconds($timeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        [Windows.Forms.Application]::DoEvents()
+        if (Get-EngineState) { return $true }
+        Start-Sleep -Milliseconds 200
+    }
+    return [bool](Get-EngineState)
+}
+
 function Set-Ui {
     $on = Get-EngineState
     if ($on) {
@@ -303,41 +324,48 @@ function Set-Ui {
     $ws = Join-Path $utils 'youtube_ws.enabled'
     $boxWs.Checked = Test-Path -LiteralPath $ws
     $ipsec = Join-Path $root 'lists\ipset-all.txt'
-    $boxIp.Checked = $false
-    if (Test-Path -LiteralPath $ipsec) {
-        try { $boxIp.Checked = ((Get-Item -LiteralPath $ipsec).Length -gt 4096) } catch {}
-    }
+    $boxIp.Checked = Test-IpsetReal $ipsec
     $gf = Join-Path $utils 'game_filter.enabled'
     $boxGame.Checked = Test-Path -LiteralPath $gf
 }
 
 # ---------- обработчики ----------
+# Пока ждём движок, окно живо (DoEvents), значит кнопку можно нажать снова -
+# второй запуск поверх первого. Поэтому на время работы кнопка выключается.
 $btnPower.Add_Click({
-    if (Get-EngineState) {
-        Stop-Engine
-    } else {
-        $pick = $cmbStrat.SelectedItem
-        if (-not $pick) { $pick = 'general (ULTRA MAX).bat' }
-        Start-Bat $pick
-        Start-Sleep -Seconds 4
-        if (Get-EngineState) { Say "Обход включён: $pick" } else { Say 'Движок не поднялся — проверьте антивирус и права.' 'err' }
+    $btnPower.Enabled = $false
+    try {
+        if (Get-EngineState) {
+            Stop-Engine
+        } else {
+            $pick = $cmbStrat.SelectedItem
+            if (-not $pick) { $pick = 'general (ULTRA MAX).bat' }
+            Start-Bat $pick
+            Say "Запуск $pick — жду движок..."
+            if (Wait-Engine 8) { Say "Обход включён: $pick" } else { Say 'Движок не поднялся — проверьте антивирус и права.' 'err' }
+        }
+    } catch {
+        Say "Ошибка: $($_.Exception.Message)" 'err'
+    } finally {
+        $btnPower.Enabled = $true
+        Set-Ui
     }
-    Set-Ui
 })
 
 $btnApply.Add_Click({
     $pick = $cmbStrat.SelectedItem
     if (-not $pick) { return }
+    $btnApply.Enabled = $false
     Stop-Engine
     Start-Sleep -Milliseconds 600
     Start-Bat $pick
-    Start-Sleep -Seconds 4
-    if (Get-EngineState) {
+    if (Wait-Engine 8) {
         Say "Применена стратегия: $pick"
         try { Set-Content -LiteralPath (Join-Path $utils 'last_strategy.txt') -Value $pick -Encoding UTF8 } catch {}
     } else {
         Say "Стратегия $pick не поднялась." 'err'
     }
+    $btnApply.Enabled = $true
     Set-Ui
 })
 
@@ -359,17 +387,27 @@ $boxIp.Add_Click({
     $bak  = Join-Path $root 'lists\ipset-all.txt.backup'
     try {
         if ($boxIp.Checked) {
-            if (Test-Path -LiteralPath $bak) {
-                Copy-Item -LiteralPath $bak -Destination $live -Force
-                Say 'IPSet включён (список восстановлен).'
+            # Список уже обновлён вручную или через service.bat -> его и оставляем,
+            # старую копию не подсовываем: она вернула бы устаревшие подсети.
+            if (Test-IpsetReal $live) {
+                if (Test-Path -LiteralPath $bak) { Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue }
+                Say 'IPSet уже загружен — список на месте.'
+            } elseif (Test-IpsetReal $bak) {
+                if (Test-Path -LiteralPath $live) { Remove-Item -LiteralPath $live -Force -ErrorAction SilentlyContinue }
+                Move-Item -LiteralPath $bak -Destination $live -Force
+                Say 'IPSet включён (список восстановлен). Перезапустите стратегию.'
             } else {
-                Say 'Нет резервного списка IPSet — обновите: Служба → 9.' 'err'
+                $boxIp.Checked = $false
+                Say 'Нет сохранённого списка IPSet — обновите: Служба → 9.' 'err'
             }
         } else {
-            if (Test-Path -LiteralPath $live) {
-                if (-not (Test-Path -LiteralPath $bak)) { Copy-Item -LiteralPath $live -Destination $bak -Force }
+            if (Test-IpsetReal $live) {
+                if (Test-Path -LiteralPath $bak) { Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue }
+                Copy-Item -LiteralPath $live -Destination $bak -Force
                 Set-Content -LiteralPath $live -Value '203.0.113.113/32' -Encoding ASCII
-                Say 'IPSet выключен (фильтр по IP снят).'
+                Say 'IPSet выключен (фильтр по IP снят). Перезапустите стратегию.'
+            } else {
+                Say 'IPSet уже выключен.'
             }
         }
     } catch { Say 'Не удалось переключить IPSet.' 'err' }
@@ -397,7 +435,7 @@ foreach ($b in $actionButtons) {
             'research'  { Start-Ps 'research.ps1'; Say 'Открыто исследование блокировок.' }
             'autopick'  { Start-Ps 'auto-pick.ps1' @('-Only','*ULTRA*','-Warmup','7'); Say 'Автоподбор запущен в отдельном окне (~4 минуты).' }
             'speedtest' { Start-Ps 'speedtest.ps1'; Say 'Замер скорости запущен в отдельном окне.' }
-            'shortcuts' { Start-Ps 'shortcuts.ps1'; Say 'Ярлыки пересозданы в папке shortcuts.' }
+            'shortcuts' { Start-Ps 'shortcuts.ps1'; Say 'Ярлыки пересоздаются — список появится в папке shortcuts.' }
             'tools'     { Start-Process -FilePath (Join-Path $root 'START.bat') -WorkingDirectory $root | Out-Null; Say 'Открыто меню: пункт 8 — инструменты.' }
             'docs'      { $p = Join-Path $root 'docs\ИНСТРУКЦИЯ.html'; if (Test-Path -LiteralPath $p) { Start-Process $p }; Say 'Открыта инструкция.' }
             'folder'    { Start-Process -FilePath $root; Say 'Открыта папка сборки.' }
@@ -414,7 +452,7 @@ $timer.Start()
 
 # ---------- старт ----------
 $form.Add_Shown({
-    Say 'ZAPRET ULTRA 2.3.1 — панель управления.'
+    Say 'ZAPRET ULTRA 2.3.2 — панель управления.'
     if (-not (Test-Admin)) { Say 'Нет прав администратора: запуск обхода будет недоступен.' 'err' }
     foreach ($s in Get-StrategyList) { [void]$cmbStrat.Items.Add($s) }
     foreach ($pref in @('general (ULTRA MAX).bat', 'general (ULTRA).bat', 'general.bat')) {

@@ -5,7 +5,8 @@
 
     Меню: статус, запустить, остановить, перезапустить, выбрать стратегию,
           автоподбор, инструменты, выход.
-    Уведомления: критические (сбои/остановки) — всплывающие, обычные — тихо.
+    Уведомления: сбои и остановки — всплывающие, обычные действия — тоже
+    показываются, но их можно заглушить (см. VerboseTips ниже).
 
     Запуск: START.bat -> 6 (иконка в трее + Ctrl+Alt+Z)
     Автозапуск при входе в систему: START.bat -> 8 -> 10
@@ -92,8 +93,9 @@ function Start-Strategy([string]$name) {
     Set-CurrentStrategy $name
     Start-Process -FilePath "$env:ComSpec" -ArgumentList '/c', "`"$f`"" -WorkingDirectory $root -WindowStyle Hidden
     Start-Sleep -Seconds 3
-    if (Get-Winws) { Notify 'Обход включён' $name 'Info' }
+    if (Get-Winws) { Notify 'Обход включён' (Get-StrategyShort) 'Info' }
     else { Notify 'Не запустилось' 'Проверь права администратора и антивирус' 'Error' }
+    Update-Tip
 }
 
 function Restart-Engine {
@@ -121,13 +123,34 @@ function Notify([string]$title, [string]$text, [string]$kind) {
 }
 $script:VerboseTips = $true
 
+# Всплывающее уведомление NotifyIcon.Text ограничено 63 символами. Windows
+# не обрезает длинную строку, а выбрасывает исключение — и скрипт трея
+# молча падает вместе с иконкой. Поэтому подпись собираем короткой,
+# а перед записью ещё раз проверяем длину.
+function Set-Tip([string]$text) {
+    if ($null -eq $text) { $text = 'ZAPRET ULTRA' }
+    if ($text.Length -gt 63) { $text = $text.Substring(0, 63) }
+    $notify.Text = $text
+}
+
+function Get-StrategyShort {
+    $n = Get-CurrentStrategy
+    $n = $n -replace '\.bat$', ''
+    $n = $n -replace '^general\s*\(?', ''
+    $n = $n -replace '\)?\s*$', ''
+    if ([string]::IsNullOrWhiteSpace($n)) { return 'default' }
+    return $n.Trim()
+}
+
 function Update-Tip {
-    $p = Get-Winws
-    $s = Get-Svc
-    $st = if ($p) { 'работает' } else { 'остановлен' }
-    $svcTxt = if ($s) { "служба: $($s.Status)" } else { 'служба не установлена' }
-    $notify.Text = "ZAPRET ULTRA — $st`n$(Get-CurrentStrategy)`n$svcTxt"
-    $menu.Items[0].Text = "Статус: $st"
+    try {
+        $p = Get-Winws
+        $s = Get-Svc
+        $st = if ($p) { 'включён' } else { 'выключен' }
+        $svc = if ($s) { ' · служба' } else { '' }
+        Set-Tip "ZAPRET ULTRA: $st$svc`n$(Get-StrategyShort)"
+        $menu.Items[0].Text = "Статус: $st"
+    } catch { }
 }
 
 $menu = New-Object Windows.Forms.ContextMenuStrip
