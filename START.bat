@@ -38,7 +38,7 @@ echo     ███╔╝ ███████║██████╔╝██�
 echo    ███╔╝  ██╔══██║██╔═══╝ ██╔══██╗██╔══╝     ██║
 echo   ███████╗██║  ██║██║     ██║  ██║███████╗   ██║
 echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   U L T R A
-echo   2.1.7  ·  обход DPI для YouTube, Discord, Telegram  ·  MIT
+echo   2.1.7  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
 echo.
 echo   БЫСТРЫЙ СТАРТ
@@ -47,7 +47,7 @@ echo      2. Подобрать под провайдера     (автопод�
 echo      3. Настроить всё за меня       (DNS + IPSet + автозапуск)
 echo.
 echo   РАСШИРЕННОЕ
-echo      4. Выбрать стратегию           (31 вариант)
+echo      4. Выбрать стратегию           (30 вариантов)
 echo      5. Поставить в службу          (автозапуск с Windows)
 echo      6. Скорость и тесты            (замер + проверка узлов)
 echo      7. Инструменты                 (DNS, TCP, сторож, бэкап)
@@ -121,7 +121,6 @@ echo     для Discord    - general (ULTRA MAX).bat
 echo     слабый ПК/игры - general (ULTRA FAST).bat
 echo     видео 144p     - general (ULTRA NOQUIC).bat
 echo     Ростелеком     - general (ULTRA ROSTELECOM).bat
-echo     Telegram       - general (ULTRA TELEGRAM).bat
 echo.
 set "n=0"
 for /f "delims=" %%F in ('powershell -NoProfile -Command "Get-ChildItem -LiteralPath '.' -Filter '*.bat' ^| Where-Object { $_.Name -like 'general*' } ^| Sort-Object Name ^| ForEach-Object { $_.Name }"') do (

@@ -30,7 +30,7 @@
 <div class="wrap">
 
 <h1>ZAPRET ULTRA 2.1.7 — инструкция</h1>
-<div class="sub">Windows 10/11 · ядро zapret2 (winws2) · обход DPI для YouTube, Discord, Telegram · лицензия MIT</div>
+<div class="sub">Windows 10/11 · ядро zapret2 (winws2) · обход DPI для YouTube и Discord · лицензия MIT</div>
 
 <div class="ok">
 <b>Самое короткое:</b> распаковать в <code>C:\zapret</code> → запустить <code>START.bat</code> → пункт <code>1</code>.
@@ -54,7 +54,7 @@
   <ul>
     <li>Разрешите запрос администратора (UAC).</li>
     <li>Запустится универсальная стратегия <code>general (ULTRA MAX).bat</code>: YouTube + Discord + обход по IP.</li>
-    <li>Проверьте: YouTube в 1080p, сайт Discord, Telegram.</li>
+    <li>Проверьте: YouTube в 1080p и сайт Discord.</li>
   </ul>
 </div>
 
@@ -64,7 +64,7 @@
   <ul>
     <li>Переберёт стратегии, замерит доступность <b>и скорость</b>, покажет рейтинг.</li>
     <li>Победителя запустит по нажатию <span class="kbd">Y</span>.</li>
-    <li>Полный режим (все 31 стратегия) — 15–25 минут, быстрый — 4 минуты.</li>
+    <li>Полный режим (все 30 стратегий) — 15–25 минут, быстрый — 4 минуты.</li>
   </ul>
   <div class="note">Ничего не нашлось? Скорее всего блокировка по IP — тогда нужен прокси/VPN, DPI-обход тут бессилен. Проверьте также, что не включён глобальный VPN.</div>
 </div>
@@ -106,7 +106,7 @@
   <ul>
     <li><code>SPEEDTEST.bat</code> — скорость канала, страница YouTube, ключевые узлы (зелёные = доступны).</li>
     <li><code>service.bat → 13. Run Tests</code> — проверка Discord/YouTube/Cloudflare/DNS.</li>
-    <li>YouTube 1080p без остановок, голос в Discord чистый, Telegram без «Обновление…».</li>
+    <li>YouTube 1080p без остановок, голос в Discord чистый.</li>
   </ul>
   <p style="margin:14px 0 0;color:#8a8f98;font-size:14px">
     Проверки достижимости (<code>SPEEDTEST.bat</code>, автоподбор, сторож, «Исследование блокировок»)
@@ -123,7 +123,6 @@
   <tr><td>YouTube не открывается</td><td>Пункт 2 (автоподбор) + <code>TOOLS.bat → 1</code> (DoH)</td></tr>
   <tr><td>Discord не открывается совсем</td><td><code>service.bat → 9</code> (обновить IPSet) → <code>general (ULTRA MAX).bat</code></td></tr>
   <tr><td>Голос в Discord «робот»</td><td><code>general (SIMPLE FAKE).bat</code> + <code>service.bat → 4 → udp</code></td></tr>
-  <tr><td>Telegram висит на «Обновление…»</td><td><code>general (ULTRA TELEGRAM).bat</code>, при блокировке по IP — MTProxy</td></tr>
   <tr><td>Игры лагают, пинг скачет</td><td><code>general (ULTRA FAST).bat</code>, Game Filter = disabled</td></tr>
   <tr><td>Служба не стартует</td><td><code>service.bat → 12. Run Diagnostics</code> — 15 проверок системы</td></tr>
   <tr><td>Всё сломалось после экспериментов</td><td><code>TOOLS.bat → 15</code> (бэкап) → <code>service.bat → 1</code></td></tr>
@@ -174,7 +173,7 @@
   <tr><td><code>GUI.bat</code></td><td>Графическая панель</td></tr>
   <tr><td><code>TRAY.bat</code></td><td>Иконка в трее + Ctrl+Alt+Z</td></tr>
   <tr><td><code>service.bat</code></td><td>Служба, YouTube WS, Game Filter, IPSet, тесты, диагностика</td></tr>
-  <tr><td><code>general*.bat</code></td><td>31 стратегия (7 ULTRA + 24 классических)</td></tr>
+  <tr><td><code>general*.bat</code></td><td>30 стратегий (7 ULTRA + 23 классических)</td></tr>
   <tr><td><code>lists\</code></td><td>Домены и IP: обход, исключения, личные списки</td></tr>
 </table>
 
