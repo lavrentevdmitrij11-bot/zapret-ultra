@@ -15,6 +15,14 @@ $ProgressPreference = 'SilentlyContinue'
 $utils = $PSScriptRoot
 $root  = Split-Path -Parent $utils
 
+# ---------- один экземпляр ----------
+# Проверка может висеть на сетевых таймаутах, а планировщик запустит следующую.
+# Раньше они наслаивались и грузили машину; теперь вторая сразу выходит.
+try {
+    $script:wdMutex = New-Object System.Threading.Mutex($false, 'Local\ZapretUltraWatchdog')
+    if (-not $script:wdMutex.WaitOne(0)) { exit }
+} catch { }
+
 
 $script:certCb = [System.Net.Security.RemoteCertificateValidationCallback]{
     param($sender, $cert, $chain, $errors) return $true

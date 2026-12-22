@@ -3,7 +3,7 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA v2.3.0
+::  ZAPRET ULTRA v2.3.1
 ::  ГЛАВНОЕ: QUIC отбрасывается (drop), YouTube принудительно идёт по TCP
 ::  - профиль "No QUIC (force TCP)": QUIC Initial к Google/YouTube не проходит
 ::  - прочие UDP-профили касаются только остальных хостов
@@ -13,7 +13,7 @@ chcp 65001 > nul
 ::  - fake_default_tls with tls_mod rnd,dupsid,sni + multidisorder
 :: ============================================================
 
-cd /d "%~dp0"
+cd /d "%~dp0." 2>nul
 call "%~dp0service.bat" status_zapret
 call "%~dp0service.bat" check_updates
 call "%~dp0service.bat" load_game_filter

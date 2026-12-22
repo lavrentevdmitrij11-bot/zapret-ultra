@@ -18,6 +18,14 @@ Add-Type -AssemblyName System.Drawing
 $utils = $PSScriptRoot
 $root  = Split-Path -Parent $utils
 
+# ---------- один экземпляр ----------
+# Вторая иконка - это второй хук клавиатуры и второй набор обработчиков.
+# Держим ровно одну.
+try {
+    $script:trayMutex = New-Object System.Threading.Mutex($false, 'Local\ZapretUltraTray')
+    if (-not $script:trayMutex.WaitOne(0)) { exit }
+} catch { }
+
 # ---------- глобальная горячая клавиша ----------
 $hkCode = @'
 using System;

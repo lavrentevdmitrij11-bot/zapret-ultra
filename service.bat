@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=2.3.0"
+set "LOCAL_VERSION=2.3.1"
 :: Version of the Flowseal package this build is based on (its release tag).
 set "BASE_VERSION=2.0.0"
 :: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
@@ -314,6 +314,10 @@ for /f "usebackq tokens=*" %%a in ("!selectedFile!") do (
         if "!line:~-1!"==" " set "line=!line:~0,-1!"
 
         set "line=!line:%%BIN%%=.\!"
+        :: Значения, которые уже содержат абсолютную папку сборки (WS-опции),
+        :: для службы переводим в относительные: служба стартует из bin\, а
+        :: кириллица в аргументах sc create не нужна никому.
+        set "line=!line:%~dp0=..\!"
         set "line=!line:%%LISTS%%=..\lists\!"
         set "line=!line:%%LUA%%=..\lua\!"
         set "line=!line:%%GameFilter%%=%GameFilter%!"
@@ -532,8 +536,11 @@ echo:
 :: Cyrillic path
 powershell -NoProfile -Command "if ('%~dp0' -match '[\u0430-\u044F\u0410-\u042F\u0451\u0401]') { exit 0 } else { exit 1 }"
 if !errorlevel!==0 (
-    call :PrintYellow "[?] The path where Zapret is installed contains Cyrillic characters"
-    call :PrintYellow "If bypass doesn't work, try to move Zapret to another directory, for example in C:\zapret"
+    :: С 2.3.1 сборка с такими путями работает: все пути в стратегиях абсолютные,
+    :: а переход в рабочий каталог не может прервать запуск. Поэтому это справка,
+    :: а не предупреждение.
+    call :PrintGreen "[i] The path contains Cyrillic characters - supported since 2.3.1"
+    call :PrintGreen "    If something still fails, move the folder to C:\zapret and retry"
 ) else (
     call :PrintGreen "Cyrillic path check passed"
 )
@@ -994,7 +1001,7 @@ if /i "%YoutubeWSMode%"=="disabled" exit /b 0
 
 :: Core v1.0.9 ships wssize_fixer: the custom compensation lua is gone,
 :: the speed cure now comes from the engine itself.
-set "YoutubeWSOptions=--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@"..\lua\wssize-retry.lua""
+set "YoutubeWSOptions=--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@"%~dp0lua\wssize-retry.lua""
 if defined YoutubeWSExtra set "YoutubeWSOptions=%YoutubeWSOptions% %YoutubeWSExtra%"
 set "YoutubeWSProfile=--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --lua-desync=wssize_first_retry --lua-desync=wssize_fixer:wsize=1:scale=1 --payload=tls_client_hello %YoutubeWSActions% --new"
 exit /b 0
