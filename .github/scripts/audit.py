@@ -470,6 +470,50 @@ def check_hygiene(files: list[str]) -> None:
                 fail(f"{rel}: подозрительная конструкция '{token}'")
 
 
+def check_release_counts(files: list[str]) -> None:
+    """Числа в тексте релиза должны совпадать с тем, что лежит в репозитории.
+
+    Ровно на этом мы уже попадались: после удаления Telegram-стратегии в
+    описании остались «40 ярлыков» и «11 PowerShell-скриптов». Текст релиза
+    публикуется автоматически, поэтому проверять его должен аудит, а не память.
+    """
+    rel = ".github/release-notes.md"
+    # .github не попадает в манифест, поэтому проверяем файл напрямую.
+    if not os.path.exists(os.path.join(_resolve_root(), rel)):
+        return
+    text = read_text(rel)
+
+    real = {
+        "bat": sum(1 for f in files if f.lower().endswith(".bat")),
+        "ps1": sum(1 for f in files if f.lower().endswith(".ps1")),
+        "lnk": sum(1 for f in files if f.lower().endswith(".lnk")),
+        "ico": sum(1 for f in files if f.lower().endswith(".ico")),
+        "ultra": sum(1 for f in files
+                     if os.path.dirname(f) == "" and f.lower().startswith("general")
+                     and "ultra" in f.lower() and f.lower().endswith(".bat")),
+        "strategies": sum(1 for f in files
+                          if os.path.dirname(f) == "" and f.lower().startswith("general")
+                          and f.lower().endswith(".bat")),
+    }
+
+    # Что искать и с чем сравнивать. Шаблон намеренно строгий: «13 PowerShell-скриптов»
+    # и «39 ярлыков», а не любое число рядом со словом.
+    patterns = {
+        "bat": r"(\d+)\s+`?\.bat`?(?![\w-])",
+        "ps1": r"(\d+)\s+PowerShell-скрипт",
+        "lnk": r"(\d+)\s+ярлык",
+        "ico": r"(\d+)\s+икон",
+        "strategies": r"(\d+)\s+стратеги",
+    }
+    for key, pattern in patterns.items():
+        for match in re.finditer(pattern, text):
+            got = int(match.group(1))
+            if got != real[key]:
+                line = text[:match.start()].count("\n") + 1
+                fail(f"{rel}:{line}: написано {got}, а в сборке {real[key]} "
+                     f"({key})")
+
+
 def main() -> int:
     files = shipped_files()
     print(f"Файлов под манифестом: {len(files)} (плюс сам SHA256SUM.txt в архиве)")
@@ -493,6 +537,7 @@ def main() -> int:
             check_pe(rel)
 
     check_eol_policy(files)
+    check_release_counts(files)
     check_manifest(files)
     check_hygiene(files)
 
