@@ -42,6 +42,14 @@ if (-not (Test-Admin)) {
     exit
 }
 
+# ---------- один экземпляр ----------
+# Каждый экземпляр держит таймер и опрашивает процессы. Две панели сразу -
+# это лишний расход на слабом ноутбуке, поэтому вторая просто закрывается.
+try {
+    $script:guiMutex = New-Object System.Threading.Mutex($false, 'Local\ZapretUltraGui')
+    if (-not $script:guiMutex.WaitOne(0)) { exit }
+} catch { }
+
 # ---------- палитра ----------
 $C = @{
     bg      = [Drawing.Color]::FromArgb(18, 19, 26)
@@ -58,7 +66,7 @@ $C = @{
 
 # ---------- окно ----------
 $form = New-Object Windows.Forms.Form
-$form.Text = 'ZAPRET ULTRA 2.3.0'
+$form.Text = 'ZAPRET ULTRA 2.3.1'
 $form.ClientSize = New-Object Drawing.Size(940, 660)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $C.bg
@@ -83,7 +91,7 @@ $logo.ForeColor = $C.txt
 $logo.SetBounds(24, 16, 340, 40)
 
 $sub = New-Object Windows.Forms.Label
-$sub.Text = 'обход DPI для YouTube и Discord   ·   v2.3.0   ·   MIT'
+$sub.Text = 'обход DPI для YouTube и Discord   ·   v2.3.1   ·   MIT'
 $sub.ForeColor = $C.dim
 $sub.SetBounds(26, 56, 520, 20)
 
@@ -400,13 +408,13 @@ foreach ($b in $actionButtons) {
 
 # ---------- таймер ----------
 $timer = New-Object Windows.Forms.Timer
-$timer.Interval = 2000
+$timer.Interval = 3000
 $timer.Add_Tick({ Set-Ui })
 $timer.Start()
 
 # ---------- старт ----------
 $form.Add_Shown({
-    Say 'ZAPRET ULTRA 2.3.0 — панель управления.'
+    Say 'ZAPRET ULTRA 2.3.1 — панель управления.'
     if (-not (Test-Admin)) { Say 'Нет прав администратора: запуск обхода будет недоступен.' 'err' }
     foreach ($s in Get-StrategyList) { [void]$cmbStrat.Items.Add($s) }
     foreach ($pref in @('general (ULTRA MAX).bat', 'general (ULTRA).bat', 'general.bat')) {

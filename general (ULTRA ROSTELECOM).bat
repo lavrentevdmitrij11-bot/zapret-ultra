@@ -3,7 +3,7 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA :: РОСТЕЛЕКОМ v2.3.0
+::  ZAPRET ULTRA :: РОСТЕЛЕКОМ v2.3.1
 ::  Профиль под DPI Ростелекома (SNI-фильтрация + дроссель googlevideo):
 ::   - QUIC v1->v2 upgrade (РТ душит QUIC - апгрейд на v2 проходит)
 ::   - fake x2 + multidisorder по 1,sld+2,midsld+2 (рвёт SNI и ALPN)
@@ -13,7 +13,7 @@ chcp 65001 > nul
 ::   ВАЖНО: в service.bat -^> 7. YouTube WS поставьте ws-disorder2
 :: ============================================================
 
-cd /d "%~dp0"
+cd /d "%~dp0." 2>nul
 call "%~dp0service.bat" status_zapret
 call "%~dp0service.bat" check_updates
 call "%~dp0service.bat" load_game_filter

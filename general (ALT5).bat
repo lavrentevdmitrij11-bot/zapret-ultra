@@ -3,7 +3,7 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: NOT RECOMMENDED
 
-cd /d "%~dp0"
+cd /d "%~dp0." 2>nul
 call "%~dp0service.bat" status_zapret
 call "%~dp0service.bat" check_updates
 call "%~dp0service.bat" load_game_filter

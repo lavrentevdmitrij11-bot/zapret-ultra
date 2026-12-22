@@ -27,7 +27,7 @@ exit /b
 set "ZAPRET_ADMIN_OK=1"
 
 cd /d "%~dp0"
-title ZAPRET ULTRA 2.3.0
+title ZAPRET ULTRA 2.3.1
 
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\tools.ps1" -Action"
 set "NET=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\net-autostart.ps1" -Action"
@@ -36,7 +36,7 @@ set "SPEED=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\speed
 set "AUTO=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\auto-pick.ps1""
 
 :: ---- уборка наследия прошлых версий --------------------------------------
-:: До 2.3.0 сборка писала логи и бэкапы. Теперь они не создаются, но у тех,
+:: До этой версии сборка писала логи и бэкапы. Теперь они не создаются, но у тех,
 :: кто обновляется, старые файлы уже лежат - убираем один раз.
 if not exist "%~dp0utils\clean.done" call :clean_legacy
 
@@ -67,7 +67,7 @@ echo     ███╔╝ ███████║██████╔╝██�
 echo    ███╔╝  ██╔══██║██╔═══╝ ██╔══██╗██╔══╝     ██║
 echo   ███████╗██║  ██║██║     ██║  ██║███████╗   ██║
 echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   U L T R A
-echo   2.3.0  ·  обход DPI для YouTube и Discord  ·  MIT
+echo   2.3.1  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
 echo.
 echo   БЫСТРО
@@ -86,11 +86,12 @@ echo      8. Инструменты                  (DNS, TCP, сторож, а
 echo      9. Замер скорости
 echo     10. Исследование блокировок
 echo     11. Инструкция
+echo     12. Выключить обход            (остановить движок и службу)
 echo.
 echo      0. Выход
 echo.
 set "c="
-set /p "c=   Ваш выбор (0-11, по умолчанию 1): "
+set /p "c=   Ваш выбор (0-12, по умолчанию 1): "
 if not defined c set "c=1"
 :: ввод пропускаем только из цифр: защита от & | < > " и мусора
 for /f "delims=0123456789" %%A in ("!c!") do set "c=1"
@@ -106,6 +107,7 @@ if "!c!"=="8"  goto tools_menu
 if "!c!"=="9"  goto speedtest
 if "!c!"=="10" goto research
 if "!c!"=="11" goto docs
+if "!c!"=="12" goto stop_all
 if "!c!"=="0"  exit /b
 goto menu
 
@@ -309,6 +311,15 @@ goto after_action
 
 :after_action
 echo.
+pause
+goto menu
+
+:: ------------------------------------------------------------
+:stop_all
+call :stop_engine
+echo.
+echo   [OK] Движок остановлен, служба остановлена.
+echo        Панель и иконку в трее закройте сами: крестик или "Выход" в меню иконки.
 pause
 goto menu
 
