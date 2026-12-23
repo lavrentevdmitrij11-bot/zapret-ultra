@@ -5,6 +5,7 @@ import re
 import subprocess
 
 from harness import bats, lua, p, read_text, shipped, test
+from harness import SkipTest
 
 NODE_MODULES = [
     os.path.join(os.environ.get("LUA_PARSE_DIR", "/tmp/jslibs"), "node_modules", "luaparse"),
@@ -47,17 +48,34 @@ def parse_lua(files):
     return data, ""
 
 
+def parse_with_luaparser(files):
+    """luaparser — тот же парсер, что и в аудите: один инструмент, одна правда."""
+    from luaparser import ast  # noqa: PLC0415
+    problems = []
+    for rel in files:
+        try:
+            ast.parse(read_text(rel))
+        except Exception as exc:  # noqa: BLE001 — нужна любая ошибка парсера
+            problems.append(f"{rel}: {exc}")
+    return problems
+
+
 @test("Lua: синтаксис проверен парсером")
 def t_syntax(c):
     files = lua()
     c.true(len(files) >= 4, f"Lua-файлов только {len(files)}")
-    data, err = parse_lua(files)
-    if data is None:
-        c.fail(f"не удалось запустить luaparse: {err}")
+    try:
+        problems = parse_with_luaparser(files)
+    except ImportError:
+        data, err = parse_lua(files)
+        if data is None:
+            raise SkipTest("нет ни luaparser (pip), ни luaparse (npm)") from None
+        for rel, versions in data.items():
+            if not [v for v, msg in versions.items() if msg == "ok"]:
+                c.fail(f"{rel}: синтаксическая ошибка Lua — {versions}")
         return
-    for rel, versions in data.items():
-        ok = [v for v, msg in versions.items() if msg == "ok"]
-        c.true(ok, f"{rel}: синтаксическая ошибка Lua — {versions}")
+    for problem in problems:
+        c.fail(problem)
 
 
 @test("Lua: нет опасных вызовов")

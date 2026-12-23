@@ -26,7 +26,14 @@ def main(argv):
         except ImportError as exc:
             print(f"  [--] модуль {name} не загружен: {exc}")
     print()
-    return harness.run(verbose)
+    code = harness.run(verbose)
+    if code:
+        # Аннотации GitHub: без них причину падения видно только в логе,
+        # а лог действия бывает недоступен (артефакты на отдельном хранилище).
+        for name, err in harness.FAILS:
+            first = err.strip().splitlines()[0] if err.strip() else "нет подробностей"
+            print(f"::error::{name}: {first}")
+    return code
 
 
 if __name__ == "__main__":

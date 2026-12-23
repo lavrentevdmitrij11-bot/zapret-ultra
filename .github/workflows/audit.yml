@@ -31,26 +31,15 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Установить парсер Lua
-        run: python -m pip install --quiet luaparser
+      - name: Зависимости
+        # Разбор ярлыков, иконок, PE, Lua и YAML — отдельными библиотеками:
+        # свои велосипеды здесь уже приводили к пропущенным ошибкам.
+        run: python -m pip install --quiet luaparser pillow pefile pylnk3 pyyaml
 
       - name: Аудит
         run: python .github/scripts/audit.py
 
-      - name: Зависимости тестов
-        # Разбор ярлыков, иконок и PE, парсеры Lua и YAML — отдельными библиотеками:
-        # свои велосипеды здесь уже приводили к пропущенным ошибкам.
-        env:
-          LUA_PARSE_DIR: /tmp/jslibs
-          YAML_DIR: /tmp/jslibs
-        run: |
-          python -m pip install --quiet pillow pefile pylnk3 luaparser
-          npm install --silent --prefix /tmp/jslibs luaparse js-yaml
-
       - name: Полный прогон тестов
-        env:
-          LUA_PARSE_DIR: /tmp/jslibs
-          YAML_DIR: /tmp/jslibs
         run: python .github/tests/run_tests.py
 
       - name: Проверить манифест вручную

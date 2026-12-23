@@ -7,7 +7,7 @@ import re
 import subprocess
 import zipfile
 
-from harness import ROOT, p, read_bytes, read_text, shipped, test
+from harness import ROOT, SkipTest, p, read_bytes, read_text, shipped, test
 
 
 def node_json(script, *args):
@@ -82,22 +82,39 @@ def t_zip(c):
     c.true(len(first) < 12 * 1024 * 1024, f"архив {len(first)} байт — распух")
 
 
+def load_workflows(files):
+    """PyYAML, а если его нет — js-yaml через node. Второй путь только для локальных прогонов."""
+    try:
+        import yaml  # noqa: PLC0415
+    except ImportError:
+        script = ("const yaml=require(process.argv[1]);const fs=require('fs');"
+                  "const out={};"
+                  "for (const f of process.argv.slice(2)) { try { out[f]=yaml.load(fs.readFileSync(f,'utf8')); }"
+                  " catch(e) { out[f]={ERROR:String(e.message)}; } }"
+                  "console.log(JSON.stringify(out));")
+        path = os.path.join(os.environ.get("YAML_DIR", "/tmp/jslibs"), "node_modules", "js-yaml")
+        data, err = node_json(script, path, *[p(f) for f in files])
+        if data is None:
+            raise SkipTest(f"нет ни PyYAML (pip), ни js-yaml (npm): {err}") from None
+        return {os.path.relpath(k, ROOT).replace(os.sep, "/"): v for k, v in data.items()}
+    result = {}
+    for rel in files:
+        try:
+            result[rel] = yaml.safe_load(read_text(rel))
+        except Exception as exc:  # noqa: BLE001 — любая ошибка разбора и есть находка
+            result[rel] = {"ERROR": str(exc)}
+    return result
+
+
 @test("workflow: YAML разбирается и шаги на месте")
 def t_workflows(c):
-    script = ("const yaml=require(process.argv[1]);const fs=require('fs');"
-              "const out={};"
-              "for (const f of process.argv.slice(2)) { try { out[f]=yaml.load(fs.readFileSync(f,'utf8')); } catch(e) { out[f]={ERROR:String(e.message)}; } }"
-              "console.log(JSON.stringify(out));")
-    path = os.path.join(os.environ.get("YAML_DIR", "/tmp/jslibs"), "node_modules", "js-yaml")
-    wf = [f for f in subprocess.run(["git", "ls-files", ".github/workflows"], cwd=ROOT,
-                                   capture_output=True, text=True).stdout.split("\n") if f.strip()]
-    data, err = node_json(script, path, *[p(f) for f in wf])
-    c.true(data is not None, f"не удалось разобрать workflow: {err}")
-    if not data:
-        return
+    files = [f for f in subprocess.run(["git", "ls-files", ".github/workflows"], cwd=ROOT,
+                                      capture_output=True, text=True).stdout.split("\n") if f.strip()]
+    c.true(len(files) >= 2, f"workflow-файлов найдено {len(files)}")
+    data = load_workflows(files)
     for rel, doc in data.items():
         c.true(isinstance(doc, dict) and "ERROR" not in doc, f"{rel}: YAML не разбирается — {doc}")
-        if not isinstance(doc, dict):
+        if not isinstance(doc, dict) or "ERROR" in doc:
             continue
         c.true("jobs" in doc, f"{rel}: нет секции jobs")
         for job, body in (doc.get("jobs") or {}).items():
