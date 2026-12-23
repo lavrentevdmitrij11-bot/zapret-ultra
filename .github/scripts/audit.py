@@ -540,7 +540,8 @@ def check_release_counts(files: list[str]) -> None:
         "ps1": r"(\d+)\s+PowerShell-скрипт",
         "lnk": r"(\d+)\s+ярлык",
         "ico": r"(\d+)\s+икон",
-        "strategies": r"(\d+)\s+стратеги",
+        # (?<![\d.]) - чтобы номер версии вроде "2.4.0 стратегии" не считался количеством
+        "strategies": r"(?<![\d.])(\d+)\s+стратеги",
     }
     for key, pattern in patterns.items():
         for match in re.finditer(pattern, text):

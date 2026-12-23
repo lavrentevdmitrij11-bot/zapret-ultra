@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=2.4.0"
+set "LOCAL_VERSION=2.4.1"
 :: Version of the Flowseal package this build is based on (its release tag).
 set "BASE_VERSION=2.0.0"
 :: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
@@ -12,16 +12,22 @@ if "%~1"=="status_zapret" (
     exit /b
 )
 
-if "%~1"=="check_updates" (
+rem Detached copy of the check. It must have its OWN argument: the child used to
+rem be called with the same one, matched this same block and spawned itself again -
+rem the strategy window flooded with restarts and the engine never started.
+if /i "%~1"=="check_updates_soft" (
+    set "UC_SOFT=1"
+    setlocal EnableDelayedExpansion
+    goto service_check_updates
+)
+
+rem A strategy only asks for a check: the real work runs detached, so a dead or
+rem slow network cannot delay the bypass start. Paths are explicit, not from PATH.
+if /i "%~1"=="check_updates" (
     if defined NO_UPDATE_CHECK exit /b
-
-    :: Detached on purpose: a slow or dead network must not delay the bypass start.
-    :: Path is explicit - "start /b service ..." relied on PATHEXT lookup.
-    :: Soft mode itself no longer clears the window or switches the code page.
     if exist "%~dp0utils\check_updates.enabled" (
-        start "" /b "%~dp0service.bat" check_updates soft
+        start "" /b "%~dp0service.bat" check_updates_soft
     )
-
     exit /b
 )
 
@@ -119,6 +125,14 @@ set /p "menu_choice=   Select option (0-13): "
 :: раньше уводили в случайную ветку, а "13x" молча ничего не делал.
 :: Теперь всё, кроме цифр, просто возвращает в меню.
 for /f "delims=0123456789" %%A in ("!menu_choice!") do set "menu_choice="
+rem No input (stdin at EOF, window without console): set /p returns at once and
+rem the menu would reprint forever. Count consecutive empty answers and exit.
+if defined menu_choice set "menuIdle=0"
+if not defined menu_choice set /a menuIdle+=1
+if not defined menu_choice if !menuIdle! geq 20 (
+    echo   No input - exiting so the menu does not loop forever.
+    exit /b
+)
 if not defined menu_choice goto menu
 
 
@@ -335,9 +349,9 @@ for /f "usebackq tokens=*" %%a in ("!selectedFile!") do (
         if "!line:~-1!"==" " set "line=!line:~0,-1!"
 
         set "line=!line:%%BIN%%=.\!"
-        :: Значения, которые уже содержат абсолютную папку сборки (WS-опции),
-        :: для службы переводим в относительные: служба стартует из bin\, а
-        :: кириллица в аргументах sc create не нужна никому.
+        rem Значения, которые уже содержат абсолютную папку сборки (WS-опции),
+        rem для службы переводим в относительные: служба стартует из bin\, а
+        rem кириллица в аргументах sc create не нужна никому.
         set "line=!line:%~dp0=..\!"
         set "line=!line:%%LISTS%%=..\lists\!"
         set "line=!line:%%LUA%%=..\lua\!"
@@ -381,7 +395,7 @@ goto menu
 :service_check_updates
 :: Called two ways: from menu (interactive) and from strategies (soft).
 :: In soft mode nothing may block or clear the caller's window.
-if /i not "%~1"=="soft" (
+if not defined UC_SOFT (
     chcp 437 > nul
     cls
 )
@@ -397,7 +411,7 @@ set "UC_STATE="
 :: compared as numbers - otherwise a test build is offered a downgrade.
 set "ucFile=%~dp0utils\update-check.txt"
 set "ucFresh="
-if /i "%~1"=="soft" if exist "%ucFile%" (
+if defined UC_SOFT if exist "%ucFile%" (
     forfiles /P "%~dp0utils" /M "update-check.txt" /D -1 >nul 2>&1
     if errorlevel 1 (
         set "ucFresh=1"
@@ -417,8 +431,8 @@ if not defined UC_STATE for /f "tokens=1,2" %%A in ('powershell -NoProfile -Comm
 
 :: Error handling - a dead network must never stop the bypass from starting.
 if not defined UC_STATE (
+    if defined UC_SOFT exit /b
     echo Warning: failed to check for updates. This does not affect zapret itself.
-    if /i "%~1"=="soft" exit /b
     pause
     goto menu
 )
@@ -429,33 +443,32 @@ if not defined ucFresh >"%ucFile%" echo !UC_STATE! !LATEST_VERSION!
 
 :: Version comparison
 if /i "!UC_STATE!"=="same" (
+    if defined UC_SOFT exit /b
     call :PrintGreen "You have the latest build: %LOCAL_VERSION%"
-    if /i "%~1"=="soft" exit /b
     pause
     goto menu
 )
 
 if /i "!UC_STATE!"=="older" (
+    if defined UC_SOFT exit /b
     call :PrintGreen "Your build %LOCAL_VERSION% is newer than the latest stable release %LATEST_VERSION%"
     echo   You are on a test build - there is nothing to download.
     echo   The stable channel stays at %LATEST_VERSION% until the test build is promoted:
     echo   %GITHUB_RELEASE_URL%
     echo.
-    if /i "%~1"=="soft" exit /b
     pause
     goto menu
 )
 
 call :PrintYellow "New build available: !LATEST_VERSION! (you have %LOCAL_VERSION%)"
 echo   Download: %GITHUB_RELEASE_URL%
+if defined UC_SOFT exit /b
 echo   Unpack the archive over this folder - strategies, lists and settings are kept.
 echo.
 echo [!] Do NOT replace this folder with the upstream zapret-discord-youtube release:
 echo     it has no ULTRA strategies, no icons, no tools, no docs.
 echo     This build is a fork; updates come only from the URL above.
 echo.
-
-if /i "%~1"=="soft" exit /b
 pause
 goto menu
 
@@ -577,9 +590,9 @@ echo:
 :: Cyrillic path
 powershell -NoProfile -Command "if ('%~dp0' -match '[\u0430-\u044F\u0410-\u042F\u0451\u0401]') { exit 0 } else { exit 1 }"
 if !errorlevel!==0 (
-    :: С версии 2.3 сборка с такими путями работает: все пути в стратегиях абсолютные,
-    :: а переход в рабочий каталог не может прервать запуск. Поэтому это справка,
-    :: а не предупреждение.
+    rem С версии 2.3 сборка с такими путями работает: все пути в стратегиях абсолютные,
+    rem а переход в рабочий каталог не может прервать запуск. Поэтому это справка,
+    rem а не предупреждение.
     call :PrintGreen "[i] The path contains Cyrillic characters - supported since v2.3"
     call :PrintGreen "    If something still fails, move the folder to C:\zapret and retry"
 ) else (

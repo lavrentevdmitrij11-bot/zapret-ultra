@@ -407,3 +407,37 @@ def t_update_states(c):
     c.contains(text, "is newer than the latest stable", "нет сообщения для тестовой сборки новее стабильной")
     c.true('if /i "!UC_STATE!"=="older"' in text,
            "случай «у вас новее» не обработан — пользователю предложат откатиться")
+
+@test(".bat: нет :: внутри блока ( ... ) - это ошибка «не найден диск»")
+def t_comment_in_block(c):
+    """cmd принимает :: внутри блока за смену диска и печатает
+    «The system cannot find the drive specified.» на каждой итерации."""
+    for rel in bats():
+        depth = 0
+        for lineno, line in enumerate(read_text(rel).split("\n"), 1):
+            stripped = line.strip()
+            low = stripped.lower()
+            if stripped.startswith("::"):
+                c.true(depth == 0,
+                       f"{rel}:{lineno}: '::' внутри блока - cmd напечатает ошибку про диск; "
+                       f"нужно 'rem'")
+                continue
+            if not stripped or low.startswith(("rem", "echo", "@echo")):
+                continue
+            bare = re.sub(r'"[^"]*"', '""', line)
+            depth = max(0, depth + bare.count("(") - bare.count(")"))
+
+
+@test("service.bat: проверка обновлений не запускает сама себя")
+def t_update_no_self_spawn(c):
+    text = read_text("service.bat")
+    c.contains(text, "check_updates_soft", "нет отдельного входа для детач-копии")
+    c.true('" check_updates soft' not in text,
+           "детach-копия вызывается с тем же аргументом - она снова попадёт в тот же блок "
+           "и будет запускать себя бесконечно")
+    c.contains(text, "start \"\" /b \"%~dp0service.bat\" check_updates_soft",
+               "детach-копия запускается не тем аргументом")
+    c.true('set "UC_SOFT=1"' in text, "режим soft не передаётся в подпрограмму")
+    c.true('if /i "%~1"=="soft"' not in text,
+           "осталась проверка %~1==soft: в этом вызове %~1 - это 'check_updates', "
+           "условие никогда не выполнится")
