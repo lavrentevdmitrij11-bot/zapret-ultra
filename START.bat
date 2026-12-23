@@ -1,4 +1,4 @@
-﻿@echo off
+@echo off
 chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
@@ -26,8 +26,8 @@ exit /b
 :have_admin
 set "ZAPRET_ADMIN_OK=1"
 
-cd /d "%~dp0"
-title ZAPRET ULTRA 2.3.3
+cd /d "%~dp0." 2>nul
+title ZAPRET ULTRA 2.3.4
 
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\tools.ps1" -Action"
 set "NET=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\net-autostart.ps1" -Action"
@@ -40,9 +40,11 @@ set "AUTO=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\auto-p
 :: кто обновляется, старые файлы уже лежат - убираем один раз.
 if not exist "%~dp0utils\clean.done" call :clean_legacy
 
-:: ярлыки с иконками: в архиве они уже есть (относительные пути)
-:: при первом запуске пересобираем с абсолютными - так иконки не отваливаются
+:: ярлыки с иконками: в архиве они уже есть (абсолютные пути C:\zapret\...)
+:: при первом запуске пересобираем под фактический путь - так иконки не отваливаются
 if not exist "%~dp0utils\shortcuts.done" (
+    echo.
+    echo   Первый запуск: готовлю ярлыки и значки, это несколько секунд...
     %SHORT% -Quiet
     if not errorlevel 1 echo. > "%~dp0utils\shortcuts.done"
 )
@@ -67,7 +69,7 @@ echo     ███╔╝ ███████║██████╔╝██�
 echo    ███╔╝  ██╔══██║██╔═══╝ ██╔══██╗██╔══╝     ██║
 echo   ███████╗██║  ██║██║     ██║  ██║███████╗   ██║
 echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   U L T R A
-echo   2.3.3  ·  обход DPI для YouTube и Discord  ·  MIT
+echo   2.3.4  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
 echo.
 echo   БЫСТРО

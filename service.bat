@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=2.3.3"
+set "LOCAL_VERSION=2.3.4"
 :: Version of the Flowseal package this build is based on (its release tag).
 set "BASE_VERSION=2.0.0"
 :: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
@@ -258,7 +258,7 @@ cls
 
 :: Path first, codepage second. chcp 437 before touching "%~dp0" broke any
 :: path with non-ASCII characters ("The system cannot find the drive specified").
-cd /d "%~dp0"
+cd /d "%~dp0." 2>nul
 chcp 437 > nul
 set "BIN_PATH=%~dp0bin\"
 set "LISTS_PATH=%~dp0lists\"
@@ -1090,7 +1090,7 @@ cls
 
 :: chcp after the path: the codepage switch must not happen before a
 :: non-ASCII path is used (see the note in service_install).
-cd /d "%~dp0"
+cd /d "%~dp0." 2>nul
 chcp 437 > nul
 
 set "BIN_PATH=%~dp0bin\"
@@ -1108,7 +1108,7 @@ if not exist "%BIN_PATH%" (
     goto menu
 )
 
-pushd "%BIN_PATH%"
+pushd "%BIN_PATH%." 2>nul
 for /f "tokens=1,2,3 delims=|" %%A in ('powershell -NoProfile -Command "foreach ($item in @(@{Name='ACTIVE_DISCORD_UDP.bin'; Label='ACTIVE_DISCORD'},@{Name='ACTIVE_GAME_UDP.bin'; Label='ACTIVE_GAME'})) { if (Test-Path -LiteralPath $item.Name) { Write-Output ($item.Label + [char]124 + $item.Label + [char]124 + (Get-FileHash -LiteralPath $item.Name -Algorithm SHA256).Hash) } }; $files = @(Get-ChildItem -LiteralPath . -File -Filter '*.bin'); foreach ($file in $files) { if ($file.BaseName -notlike 'ACTIVE_*') { Write-Output ('FAKE' + [char]124 + $file.BaseName + [char]124 + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) } }"') do (
     if "%%A"=="ACTIVE_DISCORD" (
         set "discord_hash=%%C"

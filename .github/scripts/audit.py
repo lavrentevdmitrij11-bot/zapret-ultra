@@ -143,6 +143,11 @@ def check_versions() -> None:
 # ---------------------------------------------------------------- 2. .bat
 def check_bat(rel: str) -> None:
     raw = read_bytes(rel)
+    # BOM нужен .ps1 (иначе PowerShell 5.1 читает файл как ANSI), а cmd его не понимает:
+    # первую строку "@echo off" он видит как "я╗┐@echo off" и печатает ошибку, после чего
+    # echo не выключается и на экран вываливается весь текст пакетного файла.
+    if raw.startswith(b"\xef\xbb\xbf"):
+        fail(f"{rel}: BOM в .bat — cmd выполнит 'я╗┐@echo off' вместо '@echo off'")
     if raw.count(b"\n") != raw.count(b"\r\n"):
         fail(f"{rel}: переводы строк не CRLF")
     text = raw.decode("utf-8-sig", errors="replace")
