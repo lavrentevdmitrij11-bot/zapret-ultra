@@ -1,9 +1,7 @@
 @echo off
-set "LOCAL_VERSION=2.3.0"
-:: Version of the Flowseal package this build is based on (its release tag).
-set "BASE_VERSION=2.0.0"
-:: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
-set "CORE_VERSION=1.0.9"
+set "LOCAL_VERSION=2.1.8"
+:: core version without build suffix - used for upstream comparison only
+set "CORE_VERSION=2.0.0"
 
 :: External commands
 if "%~1"=="status_zapret" (
@@ -38,11 +36,6 @@ if "%~1"=="load_youtube_ws" (
 if "%~1"=="load_user_lists" (
     call :load_user_lists
     exit /b
-)
-
-if "%~1"=="preflight" (
-    call :preflight
-    exit /b %errorlevel%
 )
 
 if "%1"=="admin" (
@@ -249,11 +242,10 @@ goto menu
 :: INSTALL =============================
 :service_install
 cls
-
-:: Path first, codepage second. chcp 437 before touching "%~dp0" broke any
-:: path with non-ASCII characters ("The system cannot find the drive specified").
-cd /d "%~dp0"
 chcp 437 > nul
+
+:: Main
+cd /d "%~dp0." 2>nul
 set "BIN_PATH=%~dp0bin\"
 set "LISTS_PATH=%~dp0lists\"
 
@@ -366,20 +358,7 @@ set "GITHUB_RELEASE_API=https://api.github.com/repos/lavrentevdmitrij11-bot/zapr
 set "GITHUB_RELEASE_URL=https://github.com/lavrentevdmitrij11-bot/zapret-ultra/releases/latest"
 set "LATEST_VERSION="
 
-:: A strategy start must not wait 8 seconds for GitHub when the network is
-:: down: in soft mode the answer from the last 24 hours is good enough.
-:: "forfiles /D -1" matches files older than a day - no date parsing needed.
-set "ucFile=%~dp0utils\update-check.txt"
-set "ucFresh="
-if /i "%~1"=="soft" if exist "%ucFile%" (
-    forfiles /P "%~dp0utils" /M "update-check.txt" /D -1 >nul 2>&1
-    if errorlevel 1 (
-        set "ucFresh=1"
-        for /f "usebackq delims=" %%V in ("%ucFile%") do if not defined LATEST_VERSION set "LATEST_VERSION=%%V"
-    )
-)
-
-if not defined LATEST_VERSION for /f "delims=" %%A in ('powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { (Invoke-RestMethod -Uri \"%GITHUB_RELEASE_API%\" -TimeoutSec 8).tag_name.Substring(1) } catch { exit 1 }" 2^>nul') do set "LATEST_VERSION=%%A"
+for /f "delims=" %%A in ('powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { (Invoke-RestMethod -Uri \"%GITHUB_RELEASE_API%\" -TimeoutSec 8).tag_name.Substring(1) } catch { exit 1 }" 2^>nul') do set "LATEST_VERSION=%%A"
 
 :: Error handling - a dead network must never stop the bypass from starting.
 if not defined LATEST_VERSION (
@@ -388,10 +367,6 @@ if not defined LATEST_VERSION (
     pause
     goto menu
 )
-
-:: Remember the answer for a day: the next strategy start reuses it instead
-:: of calling api.github.com again (60 requests per hour per IP).
-if defined LATEST_VERSION if not defined ucFresh >"%ucFile%" echo %LATEST_VERSION%
 
 :: Version comparison
 if /i "%LATEST_VERSION%"=="%LOCAL_VERSION%" (
@@ -422,7 +397,7 @@ cls
 
 :: Build and core versions (first thing support needs)
 call :PrintGreen "Zapret is installed in: '%~dp0'"
-echo   Build: %LOCAL_VERSION%   Base (Flowseal): %BASE_VERSION%   Core zapret2: %CORE_VERSION%
+echo   Build: %LOCAL_VERSION%   Core zapret2: %CORE_VERSION%
 echo:
 
 :: Base Filtering Engine
@@ -906,64 +881,6 @@ exit /b
 exit /b
 
 
-:: PREFLIGHT ============================
-:: Checked at the start of every strategy. Catches the two failure modes that
-:: used to surface as a window that closes instantly or as "cannot find the
-:: drive specified" from a path with non-ASCII characters.
-:preflight
-setlocal EnableDelayedExpansion
-set "pf_root=%~dp0"
-
-if not exist "!pf_root!bin\winws2.exe" (
-    echo.
-    call :PrintRed "[X] bin\winws2.exe not found."
-    echo     Folder: "!pf_root!"
-    echo     The archive must be unpacked completely: bin\, lua\, lists\ all
-    echo     next to service.bat. Do not run the .bat from inside the .zip.
-    echo.
-    pause
-    endlocal & exit /b 1
-)
-if not exist "!pf_root!bin\WinDivert64.sys" (
-    echo.
-    call :PrintRed "[X] bin\WinDivert64.sys not found."
-    echo     Antivirus may have removed it. Re-unpack the archive and add
-    echo     an exclusion for this folder.
-    echo.
-    pause
-    endlocal & exit /b 1
-)
-
-:: Administrator rights: WinDivert cannot install its driver without them.
-:: fltmc is the fastest check, but it fails on systems without the filter
-:: driver manager loaded, so fall back to net session before giving up.
-set "pfAdmin="
-fltmc >nul 2>&1 && set "pfAdmin=1"
-if not defined pfAdmin net session >nul 2>&1 && set "pfAdmin=1"
-if not defined pfAdmin (
-    echo.
-    call :PrintRed "[X] Administrator rights required."
-    echo     Close this window, right-click the strategy (or START.bat) and
-    echo     choose "Run as administrator".
-    echo.
-    pause
-    endlocal & exit /b 1
-)
-
-:: A second engine on the same WinDivert filter breaks both of them.
-sc query zapret >nul 2>&1 && sc query zapret | findstr /I "RUNNING" >nul && (
-    echo.
-    call :PrintRed "[X] The bypass is already running as a Windows service."
-    echo     Run service.bat and stop the service first, then start a strategy.
-    echo.
-    pause
-    endlocal & exit /b 1
-)
-taskkill /IM winws2.exe /F >nul 2>&1
-taskkill /IM winws.exe /F >nul 2>&1
-endlocal & exit /b 0
-
-
 :: YOUTUBE WS ===========================
 :youtube_ws_status
 set "YoutubeWSFile=%~dp0utils\youtube_ws.enabled"
@@ -982,21 +899,13 @@ call :youtube_ws_mode ws-fake "--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=
 call :youtube_ws_mode ws-disorder "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"
 call :youtube_ws_mode ws-disorder2 "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero"
 
-:: An unknown mode name (a newer version wrote it, or a typo) used to leave
-:: the profile without any ClientHello actions while the menu showed "[ ]".
-if not defined YoutubeWSMode (
-    call :PrintYellow "[!] Unknown YouTube WS mode \"%YoutubeWSRequestedMode%\" - using ws-disorder"
-    call :youtube_ws_mode ws-disorder "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"
-)
-
 if not exist "%YoutubeWSFile%" call :save_youtube_ws_settings
 if /i "%YoutubeWSMode%"=="disabled" exit /b 0
 
-:: Core v1.0.9 ships wssize_fixer: the custom compensation lua is gone,
-:: the speed cure now comes from the engine itself.
-set "YoutubeWSOptions=--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@"..\lua\wssize-retry.lua""
+:: Both launch paths resolve these Lua files from bin.
+set "YoutubeWSOptions=--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@"..\lua\wssize-compensate.lua" --lua-init=@"..\lua\wssize-retry.lua""
 if defined YoutubeWSExtra set "YoutubeWSOptions=%YoutubeWSOptions% %YoutubeWSExtra%"
-set "YoutubeWSProfile=--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --lua-desync=wssize_first_retry --lua-desync=wssize_fixer:wsize=1:scale=1 --payload=tls_client_hello %YoutubeWSActions% --new"
+set "YoutubeWSProfile=--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --in-range=-s1 --lua-desync=wssize_first_retry --lua-desync=wssize_compensate --in-range=x --lua-desync=wssize:wsize=1:scale=1 --payload=tls_client_hello %YoutubeWSActions% --new"
 exit /b 0
 
 
@@ -1073,12 +982,8 @@ goto menu
 
 :: REPLACE ACTIVE FAKES =================
 :replace_active_fakes
-cls
-
-:: chcp after the path: the codepage switch must not happen before a
-:: non-ASCII path is used (see the note in service_install).
-cd /d "%~dp0"
 chcp 437 > nul
+cls
 
 set "BIN_PATH=%~dp0bin\"
 set "fake_count=0"
@@ -1095,7 +1000,7 @@ if not exist "%BIN_PATH%" (
     goto menu
 )
 
-pushd "%BIN_PATH%"
+pushd "%BIN_PATH%." 2>nul
 for /f "tokens=1,2,3 delims=|" %%A in ('powershell -NoProfile -Command "foreach ($item in @(@{Name='ACTIVE_DISCORD_UDP.bin'; Label='ACTIVE_DISCORD'},@{Name='ACTIVE_GAME_UDP.bin'; Label='ACTIVE_GAME'})) { if (Test-Path -LiteralPath $item.Name) { Write-Output ($item.Label + [char]124 + $item.Label + [char]124 + (Get-FileHash -LiteralPath $item.Name -Algorithm SHA256).Hash) } }; $files = @(Get-ChildItem -LiteralPath . -File -Filter '*.bin'); foreach ($file in $files) { if ($file.BaseName -notlike 'ACTIVE_*') { Write-Output ('FAKE' + [char]124 + $file.BaseName + [char]124 + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) } }"') do (
     if "%%A"=="ACTIVE_DISCORD" (
         set "discord_hash=%%C"
@@ -1301,21 +1206,18 @@ if errorlevel 1 (
     goto menu
 )
 
-:: Replace only after validation. No copy of the old file is kept: the download
-:: already sits in TEMP, so a failed move leaves the working list untouched.
+:: Replace only after validation; keep the old list as .backup (ipset_switch restores from it).
+if exist "%listFile%" copy /y "%listFile%" "%listFile%.backup" >nul 2>&1
 move /y "%tempFile%" "%listFile%" >nul 2>&1
 if errorlevel 1 (
-    call :PrintRed "Could not replace ipset-all.txt. Your previous list is still in place."
-    if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
+    call :PrintRed "Could not replace ipset-all.txt. Restoring the previous list from backup."
+    if exist "%listFile%.backup" copy /y "%listFile%.backup" "%listFile%" >nul 2>&1
     echo.
     pause
     goto menu
 )
 
-:: A leftover .backup would restore a stale list when IPSet is toggled back on.
-if exist "%listFile%.backup" del /f /q "%listFile%.backup" >nul 2>&1
-
-call :PrintGreen "ipset-all updated: !newCount! lines."
+call :PrintGreen "ipset-all updated: !newCount! lines. Backup: lists\ipset-all.txt.backup"
 
 pause
 goto menu
@@ -1336,27 +1238,16 @@ set "requestUrl=%hostsUrl%?t=%cacheBuster%"
 
 echo Checking hosts file...
 
-:: Validate the download, not just its existence: curl -f still creates the output
-:: file, so a failed request used to look like an empty but valid hosts list.
-if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
 if exist "%SystemRoot%\System32\curl.exe" (
     curl -L -s -f -o "%tempFile%" "%requestUrl%"
-    if errorlevel 1 if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
 ) else (
     powershell -NoProfile -Command ^
-        "$ProgressPreference = 'SilentlyContinue';" ^
-        "try {" ^
-        "  $res = Invoke-WebRequest -Uri '%requestUrl%' -TimeoutSec 10 -UseBasicParsing;" ^
-        "  if ($res.StatusCode -ne 200) { exit 1 }"
-        "  $text = ([string]$res.Content) -replace \"`r`n\", \"`n\";"
-        "  [IO.File]::WriteAllText('%tempFile%', $text, (New-Object Text.UTF8Encoding($false)));"
-        "} catch { exit 1 }"
+        "$url = '%requestUrl%';" ^
+        "$out = '%tempFile%';" ^
+        "$res = Invoke-WebRequest -Uri $url -TimeoutSec 10 -UseBasicParsing;" ^
+        "if ($res.StatusCode -eq 200) { $res.Content | Out-File -FilePath $out -Encoding UTF8 } else { exit 1 }"
 )
-
-set "hostsLines=0"
-for /f %%i in ('type "%tempFile%" 2^>nul ^| find /c /v ""') do set "hostsLines=%%i"
-if %hostsLines% LSS 10 (
-    if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
+if not exist "%tempFile%" (
     call :PrintRed "Failed to download hosts file from repository"
     call :PrintYellow "Copy hosts file manually from %hostsUrl%"
     pause
@@ -1451,12 +1342,6 @@ if exist "%SystemRoot%\System32\curl.exe" (
     powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $ErrorActionPreference='Stop'; (New-Object Net.WebClient).DownloadFile('%dlUrl%','%dlOut%')" >nul 2>&1
 )
 
-:: curl -f still writes a partial file on some errors: trust the exit code, not
-:: the presence of the file.
-if errorlevel 1 (
-    if exist "%dlOut%" del /f /q "%dlOut%" >nul 2>&1
-    endlocal & exit /b 1
-)
 if not exist "%dlOut%" ( endlocal & exit /b 1 )
 for %%F in ("%dlOut%") do if %%~zF LSS 1024 (
     del /f /q "%dlOut%" >nul 2>&1

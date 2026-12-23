@@ -3,7 +3,7 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA FAST v2.3.0
+::  ZAPRET ULTRA FAST v2.1.8
 ::  Minimal overhead, max speed. For gaming / low ping.
 ::  - Single fake per profile, repeats=6
 ::  - No multidisorder/multisplit (less CPU, less latency)
@@ -11,19 +11,18 @@ chcp 65001 > nul
 ::  - Best for: CS2, Dota, Valorant, Discord voice
 :: ============================================================
 
-cd /d "%~dp0"
-call "%~dp0service.bat" status_zapret
-call "%~dp0service.bat" check_updates
-call "%~dp0service.bat" load_game_filter
-call "%~dp0service.bat" load_youtube_ws
-call "%~dp0service.bat" load_user_lists
-call "%~dp0service.bat" preflight
-if errorlevel 1 exit /b 1
+cd /d "%~dp0." 2>nul
+call service.bat status_zapret
+call service.bat check_updates
+call service.bat load_game_filter
+call service.bat load_youtube_ws
+call service.bat load_user_lists
 echo:
 
 set "BIN=%~dp0bin\"
 set "LISTS=%~dp0lists\"
 set "LUA=%~dp0lua\"
+cd /d "%BIN%." 2>nul
 
 start "zapret: %~n0" /min "%BIN%winws2.exe" --wf-tcp-out=80,443,2053,2083,2087,2096,8443,%GameFilterTCP% --wf-udp-out=443,19294-19344,50000-50100,%GameFilterUDP% --wf-tcp-empty=1 --ipcache-hostname=1 --lua-gc=120 %YoutubeWSOptions% ^
 

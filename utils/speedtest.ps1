@@ -4,10 +4,10 @@
     Проверяет не только «открывается/нет», но и РЕАЛЬНУЮ СКОРОСТЬ:
       - пропускная способность канала (Cloudflare, 3 МБ)
       - скорость загрузки страницы YouTube
-      - доступность googlevideo / Discord CDN / Telegram DC
+      - доступность googlevideo / Discord CDN / Cloudflare
     Используется AUTO-PICK для выбора самой БЫСТРОЙ стратегии.
 
-    Запуск вручную: START.bat -> 9  или
+    Запуск вручную: SPEEDTEST.bat  или
       powershell -File utils\speedtest.ps1 [-Bytes 3000000] [-Quiet]
 #>
 [CmdletBinding()]

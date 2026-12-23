@@ -93,12 +93,6 @@ def canonical_version() -> str:
     return m.group(1)
 
 
-def read_version_var(name: str) -> str:
-    """Читает строку set "<name>=X.Y.Z" из service.bat."""
-    match = re.search(rf'set "{name}=([0-9]+\.[0-9]+\.[0-9]+)"', read_text("service.bat"))
-    return match.group(1) if match else ""
-
-
 def check_versions() -> None:
     version = canonical_version()
     if not version:
@@ -107,21 +101,13 @@ def check_versions() -> None:
     ipv4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?\b")
     triple = re.compile(r"\b[vV]?(\d+\.\d+\.\d+)\b")
 
-    consumers = ["START.bat", "service.bat", "utils/gui.ps1",
+    consumers = ["START.bat", "TOOLS.bat", "service.bat", "utils/gui.ps1",
                  "docs/ИНСТРУКЦИЯ.html", "README.md"]
     consumers += sorted(f for f in os.listdir(ROOT)
                         if f.startswith("general (ULTRA") and f.endswith(".bat"))
 
-    # Версии базы (Flowseal) и ядра (zapret2) живут отдельно от версии сборки
-    # и по делу упоминаются в README и диагностике — их не считаем «чужими».
-    allowed_extra = set()
-    for var in ("BASE_VERSION", "CORE_VERSION"):
-        value = read_version_var(var)
-        if not value:
-            fail(f"service.bat: не задана {var}")
-        elif value != version:
-            allowed_extra.add(value)
-    allowed = {rel: set(allowed_extra) for rel in consumers}
+    # CORE_VERSION — версия ядра zapret2, она живёт отдельно от версии сборки.
+    allowed = {"service.bat": {"2.0.0"}}
 
     for rel in consumers:
         if not os.path.exists(os.path.join(ROOT, rel)):
@@ -284,6 +270,9 @@ def check_lua(rel: str) -> None:
         fail(f"{rel}: синтаксическая ошибка Lua: {exc}")
 
 
+# Каталог, в который по инструкции распаковывается сборка.
+CANON_PREFIX = "C:\\zapret\\"
+
 # ---------------------------------------------------------------- 5. .lnk
 def check_lnk(rel: str) -> None:
     """Формат этих ярлыков простой: 76-байтовый заголовок, затем строки
@@ -327,7 +316,17 @@ def check_lnk(rel: str) -> None:
     for value in strings:
         stripped = value.strip()
         if "\\" in stripped:
-            candidate = os.path.normpath(os.path.join(directory, stripped.replace("\\", "/")))
+            # Иконки в ярлыках заданы полным путём C:\zapret\icons\...: Windows не
+            # разворачивает относительный путь к иконке, и значки не появлялись,
+            # пока ярлык не пересоберут. Здесь такой путь переводим в путь внутри
+            # сборки и проверяем, что файл действительно есть.
+            if re.match(r"(?i)^[a-z]:\\", stripped):
+                if not stripped.lower().startswith(CANON_PREFIX.lower()):
+                    fail(f"{rel}: абсолютный путь вне C:\\zapret: '{stripped}'")
+                    continue
+                candidate = stripped[len(CANON_PREFIX):].replace("\\", "/")
+            else:
+                candidate = os.path.normpath(os.path.join(directory, stripped.replace("\\", "/")))
             if os.path.exists(os.path.join(ROOT, candidate)):
                 has_target = True
             else:
@@ -380,21 +379,6 @@ def check_pe(rel: str) -> None:
     machine = struct.unpack("<H", raw[e_lfanew + 4:e_lfanew + 6])[0]
     if rel.endswith(".exe") and machine != 0x8664:
         fail(f"{rel}: собран не под x64 (machine=0x{machine:04x})")
-
-
-def check_core_version() -> None:
-    """CORE_VERSION в диагностике должен совпадать с тем, что лежит в bin/winws2.exe.
-
-    Ровно на этом мы уже обожглись: в поле «Core zapret2» стояла версия пакета,
-    а не движка, и поддержка шла не по тому адресу.
-    """
-    core = read_version_var("CORE_VERSION")
-    if not core:
-        return
-    raw = read_bytes("bin/winws2.exe")
-    tokens = {m.group(1).decode() for m in re.finditer(rb"v?(\d+\.\d+\.\d+)", raw)}
-    if core not in tokens:
-        fail(f"bin/winws2.exe: внутри не найдена версия {core} из CORE_VERSION")
 
 
 # ---------------------------------------------------------------- 8. EOL
@@ -470,73 +454,11 @@ def check_hygiene(files: list[str]) -> None:
                 fail(f"{rel}: подозрительная конструкция '{token}'")
 
 
-def check_no_junk(files: list[str]) -> None:
-    """С 2.3.0 сборка не пишет логи и бэкапы.
-
-    Раньше в архиве и рядом с ним копились `*.log`, `backup\config-*` и копии
-    списков. Теперь такие файлы — признак того, что кто-то снова начал писать
-    журнал или положил мусор в архив вручную.
-    """
-    junk_suffix = (".log", ".backup", ".bak", ".old", ".tmp")
-    junk_dirs = {"backup", "logs", "log", "temp", "tmp"}
-    for rel in files:
-        parts = rel.split("/")
-        if any(part.lower() in junk_dirs for part in parts[:-1]):
-            fail(f"{rel}: файл в папке для логов/бэкапов — сборка их не создаёт")
-        if rel.lower().endswith(junk_suffix):
-            fail(f"{rel}: файл лога/бэкапа в сборке")
-
-
-def check_release_counts(files: list[str]) -> None:
-    """Числа в тексте релиза должны совпадать с тем, что лежит в репозитории.
-
-    Ровно на этом мы уже попадались: после удаления Telegram-стратегии в
-    описании остались «40 ярлыков» и «11 PowerShell-скриптов». Текст релиза
-    публикуется автоматически, поэтому проверять его должен аудит, а не память.
-    """
-    rel = ".github/release-notes.md"
-    # .github не попадает в манифест, поэтому проверяем файл напрямую.
-    if not os.path.exists(os.path.join(_resolve_root(), rel)):
-        return
-    text = read_text(rel)
-
-    real = {
-        "bat": sum(1 for f in files if f.lower().endswith(".bat")),
-        "ps1": sum(1 for f in files if f.lower().endswith(".ps1")),
-        "lnk": sum(1 for f in files if f.lower().endswith(".lnk")),
-        "ico": sum(1 for f in files if f.lower().endswith(".ico")),
-        "ultra": sum(1 for f in files
-                     if os.path.dirname(f) == "" and f.lower().startswith("general")
-                     and "ultra" in f.lower() and f.lower().endswith(".bat")),
-        "strategies": sum(1 for f in files
-                          if os.path.dirname(f) == "" and f.lower().startswith("general")
-                          and f.lower().endswith(".bat")),
-    }
-
-    # Что искать и с чем сравнивать. Шаблон намеренно строгий: «13 PowerShell-скриптов»
-    # и «39 ярлыков», а не любое число рядом со словом.
-    patterns = {
-        "bat": r"(\d+)\s+`?\.bat`?(?![\w-])",
-        "ps1": r"(\d+)\s+PowerShell-скрипт",
-        "lnk": r"(\d+)\s+ярлык",
-        "ico": r"(\d+)\s+икон",
-        "strategies": r"(\d+)\s+стратеги",
-    }
-    for key, pattern in patterns.items():
-        for match in re.finditer(pattern, text):
-            got = int(match.group(1))
-            if got != real[key]:
-                line = text[:match.start()].count("\n") + 1
-                fail(f"{rel}:{line}: написано {got}, а в сборке {real[key]} "
-                     f"({key})")
-
-
 def main() -> int:
     files = shipped_files()
     print(f"Файлов под манифестом: {len(files)} (плюс сам SHA256SUM.txt в архиве)")
 
     check_versions()
-    check_core_version()
 
     for rel in files:
         ext = os.path.splitext(rel)[1].lower()
@@ -554,8 +476,6 @@ def main() -> int:
             check_pe(rel)
 
     check_eol_policy(files)
-    check_release_counts(files)
-    check_no_junk(files)
     check_manifest(files)
     check_hygiene(files)
 

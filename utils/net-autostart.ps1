@@ -105,7 +105,7 @@ switch ($Action) {
             Remove-Item $tmp -Force -ErrorAction SilentlyContinue
             Ok 'Автозапуск по сети установлен'
             Write-Host '     L Срабатывает при подключении к Wi-Fi/Ethernet и при входе в систему.' -ForegroundColor DarkGray
-            Write-Host '     L Проверка и подъём делает utils\watchdog.ps1 (журнал не пишется).' -ForegroundColor DarkGray
+            Write-Host '     L Проверка и подъём делает utils\watchdog.ps1 (лог: utils\watchdog.log).' -ForegroundColor DarkGray
         } else {
             Err "Не удалось создать задачу. Попробуйте запустить от админа: schtasks /Create /TN $taskName /XML $tmp /F"
         }
@@ -126,6 +126,6 @@ switch ($Action) {
         }
         $wd = & schtasks /Query /TN 'ZapretUltraWatchdog' 2>&1
         if ($LASTEXITCODE -eq 0) { Ok 'Сторожевой таймер (каждые 5 мин): активен' }
-        else { Warn 'Сторожевой таймер: не установлен (START.bat -> 8 -> 8)' }
+        else { Warn 'Сторожевой таймер: не установлен (TOOLS.bat -> 8)' }
     }
 }

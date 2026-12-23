@@ -7,8 +7,8 @@
           автоподбор, инструменты, выход.
     Уведомления: критические (сбои/остановки) — всплывающие, обычные — тихо.
 
-    Запуск: START.bat -> 6 (иконка в трее + Ctrl+Alt+Z)
-    Автозапуск при входе в систему: START.bat -> 8 -> 10
+    Запуск: TRAY.bat
+    Можно поставить в автозапуск: положить ярлык TRAY.bat в shell:startup
 #>
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -153,17 +153,11 @@ foreach ($s in $strategies) {
     [void]$miPick.DropDownItems.Add($item)
 }
 
-# Отдельных AUTO-PICK.bat / TOOLS.bat с 2.3.0 нет: автоподбор — это скрипт,
-# а инструменты живут в главном меню.
-$miAuto = New-Object Windows.Forms.ToolStripMenuItem 'Автоподбор стратегии'
-$miAuto.Add_Click({
-    Start-Process -FilePath 'powershell.exe' -ArgumentList @(
-        '-NoProfile','-ExecutionPolicy','Bypass','-File',
-        ('"' + (Join-Path $utils 'auto-pick.ps1') + '"'), '-Only','*ULTRA*','-Warmup','7') | Out-Null
-})
+$miAuto = New-Object Windows.Forms.ToolStripMenuItem 'Автоподбор (AUTO-PICK)'
+$miAuto.Add_Click({ Start-Process -FilePath (Join-Path $root 'AUTO-PICK.bat') })
 
-$miTools = New-Object Windows.Forms.ToolStripMenuItem 'Главное меню (START)'
-$miTools.Add_Click({ Start-Process -FilePath (Join-Path $root 'START.bat') -WorkingDirectory $root })
+$miTools = New-Object Windows.Forms.ToolStripMenuItem 'Инструменты (TOOLS)'
+$miTools.Add_Click({ Start-Process -FilePath (Join-Path $root 'TOOLS.bat') })
 
 $miGui = New-Object Windows.Forms.ToolStripMenuItem 'Панель (GUI)'
 $miGui.Add_Click({ Start-Process -FilePath (Join-Path $root 'GUI.bat') })
