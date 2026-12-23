@@ -189,7 +189,8 @@ jobs:
               foreach ($rel in $files) {
                 $source = Join-Path $root $rel
                 if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Нет файла из списка: $rel" }
-                $entryName = "zapret-ultra-$env:VERSION/" + ($rel -replace '\\', '/')
+                # Архив без вложенной папки: распаковали в C:\zapret - START.bat лежит прямо там.
+                $entryName = $rel -replace '\\', '/'
                 $entry = $zip.CreateEntry($entryName, [System.IO.Compression.CompressionLevel]::SmallestSize)
                 $entry.LastWriteTime = $stamp
                 $in = [System.IO.File]::OpenRead($source)

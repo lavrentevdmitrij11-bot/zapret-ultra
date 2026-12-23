@@ -15,7 +15,8 @@
 param(
     [switch]$NoPause,
     [switch]$OpenFolder,
-    [switch]$Quiet          # без вывода и без ожидания Enter (для авто-запуска)
+    [switch]$Quiet,         # без вывода и без ожидания Enter (для авто-запуска)
+    [switch]$NoDesktop      # не трогать рабочий стол
 )
 
 $ErrorActionPreference = 'Stop'
@@ -131,7 +132,73 @@ if (Test-Path -LiteralPath $startBat) {
     $rl.Save()
 }
 
+# ---- ярлыки на рабочем столе ----
+# Windows не даёт отдельную иконку каждому .bat: значок назначается расширению
+# целиком. Отдельная иконка возможна только у ярлыка, поэтому готовый набор
+# кладётся туда, где его видно сразу - в папку ZAPRET ULTRA на рабочем столе.
+function Install-DesktopSet {
+    $count = 0
+    try {
+        $desktop = [Environment]::GetFolderPath('Desktop')
+        if ([string]::IsNullOrWhiteSpace($desktop)) { return 0 }
+        $dir = Join-Path $desktop 'ZAPRET ULTRA'
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+
+        $items = @(
+            @{ n = 'ZAPRET ULTRA';               f = 'START.bat';   i = 'zapret.ico'  },
+            @{ n = 'Панель (GUI)';               f = 'GUI.bat';     i = 'gui.ico'     },
+            @{ n = 'Иконка в трее (Ctrl+Alt+Z)'; f = 'TRAY.bat';    i = 'tray.ico'    },
+            @{ n = 'Служба и диагностика';       f = 'service.bat'; i = 'service.ico' }
+        )
+
+        foreach ($it in $items) {
+            $target  = Join-Path $root $it.f
+            $icoPath = Join-Path $icons $it.i
+            if (-not (Test-Path -LiteralPath $target)) { continue }
+            if (-not (Test-Path -LiteralPath $icoPath)) { continue }
+            $link = Join-Path $dir ($it.n + '.lnk')
+            $s = $wsh.CreateShortcut($link)
+            $s.TargetPath       = $target
+            $s.WorkingDirectory = $root
+            $s.IconLocation     = "$icoPath,0"
+            $s.Description      = 'ZAPRET ULTRA - ' + $it.f
+            $s.WindowStyle      = 1
+            $s.Save()
+            # бит 0x20 в заголовке .lnk = запуск от имени администратора
+            try {
+                $b = [IO.File]::ReadAllBytes($link)
+                if ($b.Length -gt 0x15) {
+                    $b[0x15] = $b[0x15] -bor 0x20
+                    [IO.File]::WriteAllBytes($link, $b)
+                }
+            } catch {}
+            $count++
+        }
+
+        # инструкция открывается браузером: ярлык на .html, без прав админа
+        $doc = Join-Path $root 'docs\ИНСТРУКЦИЯ.html'
+        if ((Test-Path -LiteralPath $doc) -and (Test-Path -LiteralPath (Join-Path $icons 'zapret.ico'))) {
+            $link = Join-Path $dir 'Инструкция.lnk'
+            $s = $wsh.CreateShortcut($link)
+            $s.TargetPath   = $doc
+            $s.IconLocation = "$(Join-Path $icons 'zapret.ico'),0"
+            $s.Description  = 'ZAPRET ULTRA - инструкция'
+            $s.Save()
+            $count++
+        }
+    } catch { }
+    return $count
+}
+
+$desktopMade = 0
+if (-not $NoDesktop) { $desktopMade = Install-DesktopSet }
+
 if ($made -eq 0 -and $Quiet) { exit 1 }
+
+if (-not $Quiet -and $desktopMade -gt 0) {
+    Line ''
+    Line (" Ярлыки с иконками уже на рабочем столе: папка ZAPRET ULTRA ({0})" -f $desktopMade) 'Green'
+}
 
 if ($OpenFolder) { Start-Process -FilePath $out }
 

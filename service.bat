@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=2.3.2"
+set "LOCAL_VERSION=2.3.3"
 :: Version of the Flowseal package this build is based on (its release tag).
 set "BASE_VERSION=2.0.0"
 :: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).

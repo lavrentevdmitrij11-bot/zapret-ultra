@@ -284,6 +284,10 @@ def check_lua(rel: str) -> None:
         fail(f"{rel}: синтаксическая ошибка Lua: {exc}")
 
 
+# Каталог, в который по инструкции распаковывается сборка.
+CANON_PREFIX = "C:\\zapret\\"
+
+
 # ---------------------------------------------------------------- 5. .lnk
 def check_lnk(rel: str) -> None:
     """Формат этих ярлыков простой: 76-байтовый заголовок, затем строки
@@ -327,7 +331,16 @@ def check_lnk(rel: str) -> None:
     for value in strings:
         stripped = value.strip()
         if "\\" in stripped:
-            candidate = os.path.normpath(os.path.join(directory, stripped.replace("\\", "/")))
+            # Иконки заданы полным путём C:\zapret\icons\...: Windows не разворачивает
+            # относительный IconLocation, и значки появлялись только после пересборки
+            # ярлыков. Такой путь переводим в путь внутри сборки и проверяем файл.
+            if re.match(r"(?i)^[a-z]:\\", stripped):
+                if not stripped.lower().startswith(CANON_PREFIX.lower()):
+                    fail(f"{rel}: абсолютный путь вне C:\\zapret: '{stripped}'")
+                    continue
+                candidate = stripped[len(CANON_PREFIX):].replace("\\", "/")
+            else:
+                candidate = os.path.normpath(os.path.join(directory, stripped.replace("\\", "/")))
             if os.path.exists(os.path.join(ROOT, candidate)):
                 has_target = True
             else:
