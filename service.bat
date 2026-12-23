@@ -259,6 +259,21 @@ cls
 :: Path first, codepage second. chcp 437 before touching "%~dp0" broke any
 :: path with non-ASCII characters ("The system cannot find the drive specified").
 cd /d "%~dp0." 2>nul
+if /i not "%CD%\"=="%~dp0" goto :fix_dir_si
+goto :dir_ready_si
+
+:fix_dir_si
+pushd "%~dp0." 2>nul
+if /i "%CD%\"=="%~dp0" goto :dir_ready_si
+echo.
+echo Cannot open the build folder:
+echo   %~dp0
+echo Unpack the archive to C:\zapret and start the .bat from there.
+echo.
+pause
+exit /b 1
+
+:dir_ready_si
 chcp 437 > nul
 set "BIN_PATH=%~dp0bin\"
 set "LISTS_PATH=%~dp0lists\"
@@ -1091,6 +1106,21 @@ cls
 :: chcp after the path: the codepage switch must not happen before a
 :: non-ASCII path is used (see the note in service_install).
 cd /d "%~dp0." 2>nul
+if /i not "%CD%\"=="%~dp0" goto :fix_dir_raf
+goto :dir_ready_raf
+
+:fix_dir_raf
+pushd "%~dp0." 2>nul
+if /i "%CD%\"=="%~dp0" goto :dir_ready_raf
+echo.
+echo Cannot open the build folder:
+echo   %~dp0
+echo Unpack the archive to C:\zapret and start the .bat from there.
+echo.
+pause
+exit /b 1
+
+:dir_ready_raf
 chcp 437 > nul
 
 set "BIN_PATH=%~dp0bin\"

@@ -12,7 +12,9 @@ name: Release
 #   3. собирает zapret-ultra-<версия>.zip с фиксированными метками времени
 #      (повторный запуск на том же теге даёт тот же файл);
 #   4. подставляет размер и SHA256 в текст релиза из .github/release-notes.md;
-#   5. загружает архив в релиз и публикует его (черновик, если он есть).
+#   5. загружает архив в релиз и публикует его (черновик, если он есть);
+#   6. помечает релиз предварительным (prerelease), пока PRERELEASE = 'true' ниже, —
+#      такой релиз не становится Latest и не подменяет стабильную сборку.
 
 on:
   workflow_dispatch:
@@ -24,6 +26,11 @@ on:
   push:
     tags:
       - 'v*'
+
+# Пока сборка идёт на пробу, релиз публикуется как предварительный и Latest не трогает.
+# Когда сборка проверена и её пора сделать основной — поставить 'false'.
+env:
+  PRERELEASE: 'true'
 
 permissions:
   contents: write
@@ -297,8 +304,14 @@ jobs:
             $uploadOut = gh release upload $env:TAG $env:ZIP_PATH --clobber 2>&1
             if ($LASTEXITCODE -ne 0) { throw "gh release upload: $($uploadOut -join ' ')" }
 
-            Write-Host "Публикую $env:TAG"
-            $editOut = gh release edit $env:TAG --draft=false --latest --title $title --notes-file $env:NOTES_PATH 2>&1
+            if ($env:PRERELEASE -eq 'true') {
+              Write-Host "Публикую $env:TAG как предварительный (Latest не трогаю)"
+              $pubFlags = @('--prerelease', '--latest=false')
+            } else {
+              Write-Host "Публикую $env:TAG как основной"
+              $pubFlags = @('--latest')
+            }
+            $editOut = gh release edit $env:TAG --draft=false @pubFlags --title $title --notes-file $env:NOTES_PATH 2>&1
             if ($LASTEXITCODE -ne 0) { throw "gh release edit: $($editOut -join ' ')" }
 
             gh release view $env:TAG --json tagName,isDraft,url -q '"Релиз: " + .url + " | черновик: " + (.isDraft|tostring)'

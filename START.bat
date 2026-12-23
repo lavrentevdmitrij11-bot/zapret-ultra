@@ -27,6 +27,21 @@ exit /b
 set "ZAPRET_ADMIN_OK=1"
 
 cd /d "%~dp0." 2>nul
+if /i not "%CD%\"=="%~dp0" goto :fix_dir
+goto :dir_ready
+
+:fix_dir
+pushd "%~dp0." 2>nul
+if /i "%CD%\"=="%~dp0" goto :dir_ready
+echo.
+echo   Не удалось открыть папку сборки:
+echo   %~dp0
+echo   Распакуйте архив в C:\zapret и запустите START.bat оттуда.
+echo.
+pause
+exit /b 1
+
+:dir_ready
 title ZAPRET ULTRA 2.3.4
 
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\tools.ps1" -Action"
