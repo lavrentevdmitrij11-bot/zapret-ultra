@@ -25,3 +25,7 @@ lists/ipset-all.test-backup.txt
 ipset_switched.flag
 release/
 dist/
+
+# Python: кэш тестов
+__pycache__/
+*.pyc

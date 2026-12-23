@@ -42,7 +42,13 @@ pause
 exit /b 1
 
 :dir_ready
-title ZAPRET ULTRA 2.3.4
+title ZAPRET ULTRA 2.3.5
+
+:: Отчёты прошлых версий писались внутрь сборки. Теперь они живут во временной папке,
+:: а старые файлы убираем молча - иначе папка снова обрастёт мусором.
+if exist "%~dp0utils\research-report.txt" del /f /q "%~dp0utils\research-report.txt" >nul 2>&1
+if exist "%~dp0utils\test results" rd /s /q "%~dp0utils\test results" >nul 2>&1
+if exist "%~dp0ipset_switched.flag" del /f /q "%~dp0ipset_switched.flag" >nul 2>&1
 
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\tools.ps1" -Action"
 set "NET=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\net-autostart.ps1" -Action"
@@ -84,7 +90,7 @@ echo     ███╔╝ ███████║██████╔╝██�
 echo    ███╔╝  ██╔══██║██╔═══╝ ██╔══██╗██╔══╝     ██║
 echo   ███████╗██║  ██║██║     ██║  ██║███████╗   ██║
 echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   U L T R A
-echo   2.3.4  ·  обход DPI для YouTube и Discord  ·  MIT
+echo   2.3.5  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
 echo.
 echo   БЫСТРО

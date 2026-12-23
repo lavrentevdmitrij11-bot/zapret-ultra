@@ -12,6 +12,9 @@
     Автозапуск при входе в систему: START.bat -> 8 -> 10
 #>
 
+# Политика ошибок задана явно: иконка в трее не должна падать от одной неудачи.
+$ErrorActionPreference = 'Continue'
+
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()

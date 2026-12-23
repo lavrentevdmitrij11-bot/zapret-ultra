@@ -2,13 +2,18 @@
 # может включиться TLS 1.0, и проверка показала бы ложную блокировку.
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
+# Ошибка одного теста не должна обрывать весь прогон.
+$ErrorActionPreference = 'Continue'
+
 $hasErrors = $false
 
 $rootDir = Split-Path $PSScriptRoot
 $listsDir = Join-Path $rootDir "lists"
 $utilsDir = Join-Path $rootDir "utils"
-$resultsDir = Join-Path $utilsDir "test results"
-if (-not (Test-Path $resultsDir)) { New-Item -ItemType Directory -Path $resultsDir | Out-Null }
+# Отчёты и временные копии живут во временной папке, а не внутри сборки:
+# раньше после тестов оставалась папка `utils\test results` навсегда.
+$resultsDir = Join-Path $env:TEMP 'zapret-ultra'
+if (-not (Test-Path $resultsDir)) { New-Item -ItemType Directory -Path $resultsDir -Force | Out-Null }
 
 # Define functions early
 function Get-IpsetStatus {
@@ -35,7 +40,9 @@ function Wait-WinwsReady {
 function Set-IpsetMode {
     param([string]$mode)
     $listFile = Join-Path $listsDir "ipset-all.txt"
-    $backupFile = Join-Path $listsDir "ipset-all.test-backup.txt"
+    $backupFile = Join-Path $resultsDir "ipset-all.test-backup.txt"
+    # Копия от прошлой версии: она писала её рядом со списком, а в TEMP не убирала
+    $legacyBackup = Join-Path $listsDir "ipset-all.test-backup.txt"
     if ($mode -eq "any") {
         # Always backup current file (even if none)
         if (Test-Path $listFile) {
@@ -49,6 +56,8 @@ function Set-IpsetMode {
     } elseif ($mode -eq "restore") {
         if (Test-Path $backupFile) {
             Move-Item $backupFile $listFile -Force
+        } elseif (Test-Path $legacyBackup) {
+            Move-Item $legacyBackup $listFile -Force
         }
     }
 }
@@ -374,7 +383,7 @@ if (-not (Get-Command "curl.exe" -ErrorAction SilentlyContinue)) {
 }
 
 # Check for leftover ipset flag from previous interrupted run
-$ipsetFlagFile = Join-Path $rootDir "ipset_switched.flag"
+$ipsetFlagFile = Join-Path $resultsDir "ipset_switched.flag"
 if (Test-Path $ipsetFlagFile) {
     Write-Host "[INFO] Detected leftover ipset switch flag. Restoring ipset..." -ForegroundColor Yellow
     Set-IpsetMode -mode "restore"

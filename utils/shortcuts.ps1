@@ -144,11 +144,13 @@ function Install-DesktopSet {
         $dir = Join-Path $desktop 'ZAPRET ULTRA'
         if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 
+        # Все цели обязаны существовать: раньше здесь висел TRAY.bat, удалённый
+        # вместе с лишними батниками, — и ярлык молча не создавался.
         $items = @(
-            @{ n = 'ZAPRET ULTRA';               f = 'START.bat';   i = 'zapret.ico'  },
-            @{ n = 'Панель (GUI)';               f = 'GUI.bat';     i = 'gui.ico'     },
-            @{ n = 'Иконка в трее (Ctrl+Alt+Z)'; f = 'TRAY.bat';    i = 'tray.ico'    },
-            @{ n = 'Служба и диагностика';       f = 'service.bat'; i = 'service.ico' }
+            @{ n = 'Включить обход';             f = 'general (ULTRA MAX).bat'; i = 'start.ico'   },
+            @{ n = 'Меню ZAPRET ULTRA';          f = 'START.bat';               i = 'zapret.ico'  },
+            @{ n = 'Панель (GUI)';               f = 'GUI.bat';                 i = 'gui.ico'     },
+            @{ n = 'Служба и диагностика';       f = 'service.bat';             i = 'service.ico' }
         )
 
         foreach ($it in $items) {

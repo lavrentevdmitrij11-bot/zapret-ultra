@@ -129,8 +129,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -m pip install --quiet luaparser
-          if ($LASTEXITCODE -ne 0) { throw 'Не удалось установить luaparser — без него Lua-файлы не проверяются' }
+          python -m pip install --quiet luaparser pillow pefile pylnk3
+          if ($LASTEXITCODE -ne 0) { throw 'Не удалось установить зависимости — без них проверки неполные' }
+          npm install --silent --prefix $env:RUNNER_TEMP\jslibs luaparse js-yaml
 
       - name: Аудит сборки
         shell: pwsh
@@ -150,6 +151,20 @@ jobs:
             Select-String -Path $log -Pattern '::error::' | ForEach-Object { Write-Host $_.Line }
             throw 'Аудит не пройден — релиз не выпускается'
           }
+
+      - name: Полный прогон тестов
+        # Те же проверки, что локально: разбор .bat по правилам cmd, PowerShell 5.1,
+        # Lua-парсер, PE/ICO/Shell Link, документы, манифест, детерминированность архива.
+        shell: pwsh
+        working-directory: src
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
+          LUA_PARSE_DIR: ${{ runner.temp }}/jslibs
+          YAML_DIR: ${{ runner.temp }}/jslibs
+        run: |
+          python .github/tests/run_tests.py
+          if ($LASTEXITCODE -ne 0) { throw 'Тесты не пройдены — релиз не выпускается' }
 
       - name: Сохранить лог аудита
         if: always()

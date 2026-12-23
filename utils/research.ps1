@@ -10,7 +10,8 @@
       HTTP   — отдаёт ли сервер данные
       MTU    — нет ли проблем с размером пакета
 
-    Результат: utils\research-report.txt + вывод в консоль с интерпретацией.
+    Результат: отчёт в %TEMP%\zapret-ultra\research-report.txt и вывод в консоль.
+    Внутри папки сборки ничего не создаётся.
 
     Запуск: START.bat → 12   (или powershell -File utils\research.ps1)
 #>
@@ -25,7 +26,12 @@ param(
 $ErrorActionPreference = 'SilentlyContinue'
 $utils = $PSScriptRoot
 $root  = Split-Path -Parent $utils
-$report = Join-Path $utils 'research-report.txt'
+# Отчёт живёт во временной папке: сборка не должна обрастать файлами.
+$reportDir = Join-Path $env:TEMP 'zapret-ultra'
+if (-not (Test-Path -LiteralPath $reportDir)) {
+    New-Item -ItemType Directory -Path $reportDir -Force | Out-Null
+}
+$report = Join-Path $reportDir 'research-report.txt'
 
 $script:certCb = [System.Net.Security.RemoteCertificateValidationCallback]{
     param($s,$c,$ch,$e) return $true
@@ -172,13 +178,17 @@ if (-not $winws) {
     W '   Запустите стратегию и повторите исследование — сравнение покажет эффект.'
 }
 
-W ''
-W (" Полный отчёт сохранён: {0}" -f $report) 'Cyan'
-W ''
-
 $out | Set-Content -LiteralPath $report -Encoding UTF8
 
 # дописываем таблицу для наглядности
 $matrix | Format-Table -AutoSize | Out-String -Width 200 | Add-Content -LiteralPath $report -Encoding UTF8
+
+W ''
+if (Test-Path -LiteralPath $report) {
+    W (" Полный отчёт сохранён: {0}" -f $report) 'Cyan'
+} else {
+    W ' Отчёт сохранить не удалось — таблица выше осталась в консоли.' 'Yellow'
+}
+W ''
 
 if (-not $NoPause) { Read-Host 'Нажмите Enter, чтобы закрыть' | Out-Null }

@@ -339,6 +339,8 @@ def check_lnk(rel: str) -> None:
             # Иконки заданы полным путём C:\zapret\icons\...: Windows не разворачивает
             # относительный IconLocation, и значки появлялись только после пересборки
             # ярлыков. Такой путь переводим в путь внутри сборки и проверяем файл.
+            # "...\\icon.ico,0" — индекс иконки через запятую, в пути его быть не должно
+            stripped = re.sub(r",-?\d+$", "", stripped)
             if re.match(r"(?i)^[a-z]:\\", stripped):
                 if not stripped.lower().startswith(CANON_PREFIX.lower()):
                     fail(f"{rel}: абсолютный путь вне C:\\zapret: '{stripped}'")

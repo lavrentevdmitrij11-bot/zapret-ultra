@@ -28,7 +28,6 @@ $lists = Join-Path $root 'lists'
 function Ok($m)   { Write-Host "  [OK] $m"   -ForegroundColor Green }
 function Info($m) { Write-Host "  ..  $m"    -ForegroundColor DarkGray }
 function Warn($m) { Write-Host "  [!]  $m"   -ForegroundColor Yellow }
-function Err($m)  { Write-Host "  [X]  $m"   -ForegroundColor Red }
 
 function Test-Admin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()

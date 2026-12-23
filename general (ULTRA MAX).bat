@@ -3,7 +3,7 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA :: MAX v2.3.4
+::  ZAPRET ULTRA :: MAX v2.3.5
 ::  Максимальный обход: YouTube + Discord + «всё заблокированное»
 ::   - Discord вынесен в отдельные профили (домены + IP + голос UDP)
 ::   - Резервный hostfakesplit для Discord и YouTube на случай усиления фильтра

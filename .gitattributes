@@ -2,6 +2,8 @@
 *.ps1 text eol=crlf
 *.vbs text eol=crlf
 *.txt text eol=crlf
+# Манифест читают и на Linux/macOS: там CRLF ломает sha256sum -c
+SHA256SUM.txt text eol=lf
 *.md  text eol=lf
 *.exe binary
 *.dll binary
@@ -14,6 +16,7 @@
 *.html text eol=lf
 *.json text eol=lf
 *.yml  text eol=lf
+*.py   text eol=lf
 *.yaml text eol=lf
 # Файлы-флаги (.enabled) содержат только слово-маркер и читаются проверкой существования.
 # Без явного правила git на Windows конвертирует их в CRLF, и SHA256SUM.txt перестаёт сходиться.
