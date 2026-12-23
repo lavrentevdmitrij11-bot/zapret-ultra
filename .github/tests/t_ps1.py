@@ -234,3 +234,35 @@ def t_referenced(c):
         for lineno, line in enumerate(read_text(rel).split("\n"), 1):
             if "test zapret.ps1" in line and not re.search(r'"%~dp0utils\\\\?test zapret\.ps1"', line):
                 c.fail(f"{rel}:{lineno}: путь с пробелом без кавычек")
+
+
+@test(".ps1: проверка доступа net-check реальна и не висит")
+def t_net_check(c):
+    text = read_text("utils/tools.ps1")
+    c.contains(text, "'net-check'", "действие net-check не объявлено")
+    c.contains(text, "function Test-Net", "нет функции Test-Net")
+    for host in ("www.youtube.com", "discord.com", "web.telegram.org"):
+        c.contains(text, host, f"нет проверки {host}")
+    c.contains(text, "-TimeoutSec 6", "нет короткого таймаута — проверка может висеть минутами")
+    c.contains(text, "exit $bad", "результат не возвращается кодом выхода")
+    c.true(text.index("function Test-Net") < text.index("switch ($Action)"),
+           "Test-Net объявлена после switch — PowerShell её не увидит")
+
+
+@test("автоподбор запоминает победителя в формате, который читает batch")
+def t_autopick_remembers(c):
+    text = read_text("utils/auto-pick.ps1")
+    c.contains(text, "last_strategy.txt", "победитель не запоминается — пункт 1 забудет его")
+    c.contains(text, "-Encoding ASCII", "файл пишется не в ASCII: batch прочитает BOM как часть пути")
+    c.true("Split-Path $best.Strategy -Leaf" in text,
+           "в файл попадает полный путь вместо имени файла")
+
+
+@test("gui/tray пишут last_strategy.txt без BOM")
+def t_last_strategy_ascii(c):
+    for rel in ("utils/gui.ps1", "utils/tray.ps1"):
+        text = read_text(rel)
+        c.true("last_strategy.txt" in text, f"{rel}: не пишет last_strategy.txt")
+        for line in text.split("\n"):
+            if "last_strategy.txt" in line and "Set-Content" in line:
+                c.true("-Encoding ASCII" in line, f"{rel}: last_strategy.txt пишется не в ASCII")

@@ -7,16 +7,17 @@
     Использование:
       powershell -File utils\tools.ps1 -Action doh-cloudflare
       powershell -File utils\tools.ps1 -Action watchdog-install
+      powershell -File utils\tools.ps1 -Action net-check
     Action: doh-cloudflare | doh-google | doh-quad9 | doh-off | dns-flush |
             tcp-optimize | tcp-default | watchdog-install | watchdog-remove |
-            watchdog-status | auto-hosts | status
+            watchdog-status | auto-hosts | net-check | status
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('doh-cloudflare','doh-google','doh-quad9','doh-off','dns-flush',
                  'tcp-optimize','tcp-default','watchdog-install','watchdog-remove',
-                 'watchdog-status','auto-hosts','status')]
+                 'watchdog-status','auto-hosts','net-check','status')]
     [string]$Action
 )
 
@@ -191,6 +192,38 @@ function Show-Status {
 }
 
 Write-Host ''
+# ---------------- проверка доступа ----------------
+# Честная проверка: важен не запущенный winws2.exe, а открываются ли сайты.
+function Test-Net {
+    $targets = @(
+        @{ Name = 'YouTube';  Uri = 'https://www.youtube.com/generate_204' },
+        @{ Name = 'Discord';  Uri = 'https://discord.com/api/v9/gateway' },
+        @{ Name = 'Telegram'; Uri = 'https://web.telegram.org/' }
+    )
+    $bad = 0
+    foreach ($t in $targets) {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $ok = $false
+        try {
+            $r = Invoke-WebRequest -Uri $t.Uri -UseBasicParsing -TimeoutSec 6 -Method Head -ErrorAction Stop
+            $ok = ($r.StatusCode -ge 200 -and $r.StatusCode -lt 500)
+        } catch {
+            # Часть сайтов не любит HEAD - пробуем обычный GET.
+            try {
+                $r = Invoke-WebRequest -Uri $t.Uri -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop
+                $ok = ($r.StatusCode -ge 200 -and $r.StatusCode -lt 500)
+            } catch { $ok = $false }
+        }
+        $sw.Stop()
+        if ($ok) { Ok ("{0} открывается ({1} мс)" -f $t.Name, [int]$sw.ElapsedMilliseconds) }
+        else { $bad++; Warn ("{0} не отвечает" -f $t.Name) }
+    }
+    if ($bad -eq 0) { Write-Host '  Обход работает - можно пользоваться.' -ForegroundColor Green }
+    elseif ($bad -lt $targets.Count) { Warn 'Часть сайтов недоступна. Попробуйте автоподбор: START.bat, пункт 2.' }
+    else { Err 'Ничего не открывается. Включите обход (пункт 1) или запустите автоподбор (пункт 2).' }
+    exit $bad
+}
+
 switch ($Action) {
     'doh-cloudflare'   { Set-DoH '1.1.1.1' 'https://cloudflare-dns.com/dns-query' 'Cloudflare' }
     'doh-google'       { Set-DoH '8.8.8.8' 'https://dns.google/dns-query' 'Google' }
@@ -207,6 +240,7 @@ switch ($Action) {
         if (Test-Path $auto) { Get-Content $auto | Sort-Object -Unique | Write-Host }
         else { Warn 'Авто-список пуст. Запустите general (ULTRA AUTO).bat и попользуйтесь интернетом.' }
     }
+    'net-check'        { Test-Net }
     'status'           { Show-Status }
 }
 Write-Host ''

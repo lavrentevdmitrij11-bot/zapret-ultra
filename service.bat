@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=2.3.5"
+set "LOCAL_VERSION=2.4.0"
 :: Version of the Flowseal package this build is based on (its release tag).
 set "BASE_VERSION=2.0.0"
 :: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
@@ -390,24 +390,33 @@ if /i not "%~1"=="soft" (
 set "GITHUB_RELEASE_API=https://api.github.com/repos/lavrentevdmitrij11-bot/zapret-ultra/releases/latest"
 set "GITHUB_RELEASE_URL=https://github.com/lavrentevdmitrij11-bot/zapret-ultra/releases/latest"
 set "LATEST_VERSION="
+set "UC_STATE="
 
-:: A strategy start must not wait 8 seconds for GitHub when the network is
-:: down: in soft mode the answer from the last 24 hours is good enough.
-:: "forfiles /D -1" matches files older than a day - no date parsing needed.
+:: The answer is a line "<state> <version>": same | newer | older.
+:: A test build can be newer than the latest stable release, so versions are
+:: compared as numbers - otherwise a test build is offered a downgrade.
 set "ucFile=%~dp0utils\update-check.txt"
 set "ucFresh="
 if /i "%~1"=="soft" if exist "%ucFile%" (
     forfiles /P "%~dp0utils" /M "update-check.txt" /D -1 >nul 2>&1
     if errorlevel 1 (
         set "ucFresh=1"
-        for /f "usebackq delims=" %%V in ("%ucFile%") do if not defined LATEST_VERSION set "LATEST_VERSION=%%V"
+        for /f "usebackq tokens=1,2" %%A in ("%ucFile%") do if not defined UC_STATE if not "%%B"=="" (
+            set "UC_STATE=%%A"
+            set "LATEST_VERSION=%%B"
+        )
     )
 )
 
-if not defined LATEST_VERSION for /f "delims=" %%A in ('powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { (Invoke-RestMethod -Uri \"%GITHUB_RELEASE_API%\" -TimeoutSec 8).tag_name.Substring(1) } catch { exit 1 }" 2^>nul') do set "LATEST_VERSION=%%A"
+:: No single quotes inside a for /f command: cmd would cut the command at the
+:: first one. Only \" escapes, exactly like the URL above.
+if not defined UC_STATE for /f "tokens=1,2" %%A in ('powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { $l=(Invoke-RestMethod -Uri \"%GITHUB_RELEASE_API%\" -TimeoutSec 8).tag_name.TrimStart(\"v\"); $c=[version]\"%LOCAL_VERSION%\"; $n=[version]$l; $s=\"same\"; if ($n -gt $c) { $s=\"newer\" } elseif ($n -lt $c) { $s=\"older\" }; Write-Output ($s + \" \" + $l) } catch { exit 1 }" 2^>nul') do (
+    set "UC_STATE=%%A"
+    set "LATEST_VERSION=%%B"
+)
 
 :: Error handling - a dead network must never stop the bypass from starting.
-if not defined LATEST_VERSION (
+if not defined UC_STATE (
     echo Warning: failed to check for updates. This does not affect zapret itself.
     if /i "%~1"=="soft" exit /b
     pause
@@ -416,17 +425,28 @@ if not defined LATEST_VERSION (
 
 :: Remember the answer for a day: the next strategy start reuses it instead
 :: of calling api.github.com again (60 requests per hour per IP).
-if defined LATEST_VERSION if not defined ucFresh >"%ucFile%" echo %LATEST_VERSION%
+if not defined ucFresh >"%ucFile%" echo !UC_STATE! !LATEST_VERSION!
 
 :: Version comparison
-if /i "%LATEST_VERSION%"=="%LOCAL_VERSION%" (
+if /i "!UC_STATE!"=="same" (
     call :PrintGreen "You have the latest build: %LOCAL_VERSION%"
     if /i "%~1"=="soft" exit /b
     pause
     goto menu
 )
 
-call :PrintYellow "New build available: %LATEST_VERSION% (you have %LOCAL_VERSION%)"
+if /i "!UC_STATE!"=="older" (
+    call :PrintGreen "Your build %LOCAL_VERSION% is newer than the latest stable release %LATEST_VERSION%"
+    echo   You are on a test build - there is nothing to download.
+    echo   The stable channel stays at %LATEST_VERSION% until the test build is promoted:
+    echo   %GITHUB_RELEASE_URL%
+    echo.
+    if /i "%~1"=="soft" exit /b
+    pause
+    goto menu
+)
+
+call :PrintYellow "New build available: !LATEST_VERSION! (you have %LOCAL_VERSION%)"
 echo   Download: %GITHUB_RELEASE_URL%
 echo   Unpack the archive over this folder - strategies, lists and settings are kept.
 echo.

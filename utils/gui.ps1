@@ -66,7 +66,7 @@ $C = @{
 
 # ---------- окно ----------
 $form = New-Object Windows.Forms.Form
-$form.Text = 'ZAPRET ULTRA 2.3.5'
+$form.Text = 'ZAPRET ULTRA 2.4.0'
 $form.ClientSize = New-Object Drawing.Size(940, 660)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $C.bg
@@ -91,7 +91,7 @@ $logo.ForeColor = $C.txt
 $logo.SetBounds(24, 16, 340, 40)
 
 $sub = New-Object Windows.Forms.Label
-$sub.Text = 'обход DPI для YouTube и Discord   ·   v2.3.5   ·   MIT'
+$sub.Text = 'обход DPI для YouTube и Discord   ·   v2.4.0   ·   MIT'
 $sub.ForeColor = $C.dim
 $sub.SetBounds(26, 56, 520, 20)
 
@@ -361,7 +361,7 @@ $btnApply.Add_Click({
     Start-Bat $pick
     if (Wait-Engine 8) {
         Say "Применена стратегия: $pick"
-        try { Set-Content -LiteralPath (Join-Path $utils 'last_strategy.txt') -Value $pick -Encoding UTF8 } catch {}
+        try { Set-Content -LiteralPath (Join-Path $utils 'last_strategy.txt') -Value $pick -Encoding ASCII } catch {}
     } else {
         Say "Стратегия $pick не поднялась." 'err'
     }
@@ -452,7 +452,7 @@ $timer.Start()
 
 # ---------- старт ----------
 $form.Add_Shown({
-    Say 'ZAPRET ULTRA 2.3.5 — панель управления.'
+    Say 'ZAPRET ULTRA 2.4.0 — панель управления.'
     if (-not (Test-Admin)) { Say 'Нет прав администратора: запуск обхода будет недоступен.' 'err' }
     foreach ($s in Get-StrategyList) { [void]$cmbStrat.Items.Add($s) }
     foreach ($pref in @('general (ULTRA MAX).bat', 'general (ULTRA).bat', 'general.bat')) {

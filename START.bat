@@ -42,7 +42,7 @@ pause
 exit /b 1
 
 :dir_ready
-title ZAPRET ULTRA 2.3.5
+title ZAPRET ULTRA 2.4.0
 
 :: Отчёты прошлых версий писались внутрь сборки. Теперь они живут во временной папке,
 :: а старые файлы убираем молча - иначе папка снова обрастёт мусором.
@@ -90,7 +90,7 @@ echo     ███╔╝ ███████║██████╔╝██�
 echo    ███╔╝  ██╔══██║██╔═══╝ ██╔══██╗██╔══╝     ██║
 echo   ███████╗██║  ██║██║     ██║  ██║███████╗   ██║
 echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   U L T R A
-echo   2.3.5  ·  обход DPI для YouTube и Discord  ·  MIT
+echo   2.4.0  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
 echo.
 echo   БЫСТРО
@@ -137,7 +137,13 @@ goto menu
 :: ------------------------------------------------------------
 :run_best
 call :stop_engine
-set "best=%~dp0general (ULTRA MAX).bat"
+:: Своя стратегия важнее "лучшей универсальной": если автоподбор или GUI уже
+:: запомнили рабочую у вашего провайдера - стартуем её.
+set "best="
+set "lastFile=%~dp0utils\last_strategy.txt"
+if exist "!lastFile!" for /f "usebackq delims=" %%S in ("!lastFile!") do if not defined best set "best=%~dp0%%S"
+if defined best if not exist "!best!" set "best="
+if not defined best set "best=%~dp0general (ULTRA MAX).bat"
 if not exist "!best!" set "best=%~dp0general (ULTRA).bat"
 if not exist "!best!" set "best=%~dp0general.bat"
 echo.
@@ -148,7 +154,8 @@ tasklist /FI "IMAGENAME eq winws2.exe" 2>nul | findstr /I "winws2.exe" >nul
 if errorlevel 1 (
     echo   [!] Движок не запустился. Проверь: антивирус, права администратора.
 ) else (
-    echo   [OK] Обход включён. Проверь YouTube и Discord.
+    echo   [OK] Движок запущен. Проверяю доступ к YouTube, Discord и Telegram...
+    %PS% net-check
 )
 echo.
 echo   Не помогло? Пункт 2 - автоподбор под вашего провайдера.
@@ -294,11 +301,12 @@ echo     13. Показать авто-список заблокированны
 echo     14. Пересоздать ярлыки с иконками
 echo     15. Значок сборки на все .bat
 echo     16. Вернуть стандартный значок .bat
+echo     17. Проверить доступ: YouTube, Discord, Telegram
 echo.
 echo      0. Назад
 echo.
 set "t="
-set /p "t=   Выбор (0-16): "
+set /p "t=   Выбор (0-17): "
 if not defined t goto menu
 for /f "delims=0123456789" %%A in ("!t!") do goto menu
 
@@ -319,6 +327,7 @@ if "!t!"=="13" ( %PS% auto-hosts       & goto after_action )
 if "!t!"=="14" ( %SHORT% -OpenFolder   & goto after_action )
 if "!t!"=="15" goto baticons_on
 if "!t!"=="16" goto baticons_off
+if "!t!"=="17" ( %PS% net-check       & goto after_action )
 goto tools_menu
 
 :baticons_on

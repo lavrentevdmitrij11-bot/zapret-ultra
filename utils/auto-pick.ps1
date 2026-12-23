@@ -228,6 +228,14 @@ Write-Host ""
 Write-Host " ПОБЕДИТЕЛЬ: $($best.Strategy)  ($($best.Ok)/$($best.Of), $($best.Kbps) Кбит/с, $($best.AvgMs) ms)" -ForegroundColor Green
 Write-Log "Победитель: $($best.Strategy) $($best.Ok)/$($best.Of) $($best.AvgMs)ms"
 
+# Победителя запоминаем: START.bat (пункт 1) и сторож запускают именно его.
+# Только ASCII и без BOM - файл читает и PowerShell, и batch.
+try {
+    $bestName = Split-Path $best.Strategy -Leaf
+    Set-Content -LiteralPath (Join-Path $utils 'last_strategy.txt') -Value $bestName -Encoding ASCII
+    Write-Host " Запомнил: $bestName - пункт 1 в START.bat теперь запускает её." -ForegroundColor DarkGray
+} catch {}
+
 if ($NoLaunch) { exit 0 }
 
 $answer = Read-Host "Запустить победителя сейчас? (Y/n)"

@@ -374,3 +374,36 @@ def t_privacy(c):
         text = read_text(rel)
         for bad in ("C:\\Users\\", "C:\\Documents and Settings"):
             c.true(bad not in text, f"{rel}: личный путь '{bad}' в сборке")
+
+
+@test("START.bat: пункт 1 уважает подобранную стратегию, но не зависит от неё")
+def t_run_best_last(c):
+    text = read_text("START.bat")
+    c.contains(text, "utils\\last_strategy.txt", "пункт 1 не смотрит на результат автоподбора")
+    c.contains(text, "general (ULTRA MAX).bat", "пропал запасной вариант ULTRA MAX")
+    c.true(text.index("last_strategy.txt") < text.index("general (ULTRA MAX).bat"),
+           "last_strategy.txt проверяется после ULTRA MAX — файл никогда не будет учтён")
+    # файл может быть пустым или битым: путь обязан проверяться на существование
+    c.contains(text, 'if defined best if not exist "!best!" set "best="',
+               "нет проверки существования запомненной стратегии")
+
+
+@test("START.bat: после запуска проверяется доступ, а не только процесс")
+def t_run_best_netcheck(c):
+    text = read_text("START.bat")
+    c.contains(text, "%PS% net-check", "пункт 1 не проверяет, открываются ли сайты")
+    c.true(text.index("%PS% net-check") > text.index("winws2.exe"),
+           "проверка доступа вызвана до запуска движка")
+
+
+@test("service.bat: проверка обновлений сравнивает версии, а не строки")
+def t_update_states(c):
+    text = read_text("service.bat")
+    # внутри for /f кавычки только экранированные: одиночная кавычка обрезала бы команду
+    for word in ('\\"same\\"', '\\"newer\\"', '\\"older\\"'):
+        c.contains(text, word, f"нет состояния {word} в проверке обновлений")
+    c.contains(text, "TrimStart", "тег не нормализуется (v2.4.1 -> 2.4.1)")
+    c.contains(text, "[version]", "версии не сравниваются как числа")
+    c.contains(text, "is newer than the latest stable", "нет сообщения для тестовой сборки новее стабильной")
+    c.true('if /i "!UC_STATE!"=="older"' in text,
+           "случай «у вас новее» не обработан — пользователю предложат откатиться")

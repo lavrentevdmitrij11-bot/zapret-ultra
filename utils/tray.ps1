@@ -79,7 +79,7 @@ function Get-CurrentStrategy {
 }
 
 function Set-CurrentStrategy([string]$name) {
-    Set-Content -LiteralPath (Join-Path $utils 'last_strategy.txt') -Value $name -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $utils 'last_strategy.txt') -Value $name -Encoding ASCII
 }
 
 function Stop-Engine {

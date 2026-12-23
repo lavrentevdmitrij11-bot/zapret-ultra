@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ZAPRET ULTRA 2.3.5 — инструкция</title>
+<title>ZAPRET ULTRA 2.4.0 — инструкция</title>
 <style>
   body{margin:0;background:#f4f6f9;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1b1f27;line-height:1.6}
   .wrap{max-width:900px;margin:0 auto;padding:32px 22px 70px}
@@ -29,7 +29,7 @@
 <body>
 <div class="wrap">
 
-<h1>ZAPRET ULTRA 2.3.5 — инструкция</h1>
+<h1>ZAPRET ULTRA 2.4.0 — инструкция</h1>
 <div class="sub">Windows 10/11 · ядро zapret2 (winws2) · обход DPI для YouTube и Discordelegram · лицензия MIT</div>
 
 <div class="ok">
@@ -53,8 +53,11 @@
   <span class="n">2</span><span class="t">START.bat → 1. Включить обход сейчас</span>
   <ul>
     <li>Разрешите запрос администратора (UAC).</li>
-    <li>Запустится универсальная стратегия <code>general (ULTRA MAX).bat</code>: YouTube + Discord + обход по IP.</li>
-    <li>Проверьте: YouTube в 1080p, сайт Discord, голосовой канал.</li>
+    <li>Запустится ваша подобранная стратегия, если она уже есть (её запоминает автоподбор),
+        иначе универсальная <code>general (ULTRA MAX).bat</code>: YouTube + Discord + обход по IP.</li>
+    <li>Сразу после запуска сборка сама проверит доступ к YouTube, Discord и Telegram и покажет
+        время отклика по каждому. Если что-то не открылось — она же подскажет, что делать.</li>
+    <li>Проверьте глазами: YouTube в 1080p, сайт Discord, голосовой канал.</li>
   </ul>
 </div>
 
@@ -63,7 +66,8 @@
   <span class="n">3</span><span class="t">START.bat → 2. Подобрать под мой провайдер</span>
   <ul>
     <li>Переберёт стратегии, замерит доступность <b>и скорость</b>, покажет рейтинг.</li>
-    <li>Победителя запустит по нажатию <span class="kbd">Y</span>.</li>
+    <li>Победителя запустит по нажатию <span class="kbd">Y</span> и запомнит его: пункт 1
+        и сторожевой таймер дальше будут включать именно эту стратегию.</li>
     <li>Полный режим (все 30 стратегий) — 15–25 минут, быстрый — 4 минуты.</li>
   </ul>
   <div class="note">Ничего не нашлось? Скорее всего блокировка по IP — тогда нужен прокси/VPN, DPI-обход тут бессилен. Проверьте также, что не включён глобальный VPN.</div>
@@ -120,6 +124,7 @@
 <table>
   <tr><th style="width:36%">Симптом</th><th>Что делать</th></tr>
   <tr><td>Видео 144p / бесконечная буферизация</td><td><code>service.bat → 7 → ws-disorder2</code>, затем <code>ULTRA NOQUIC</code></td></tr>
+  <tr><td>Непонятно, работает ли обход</td><td><code>START.bat → 8 → 17</code> — проверка доступа к YouTube, Discord и Telegram с временем отклика</td></tr>
   <tr><td>YouTube не открывается</td><td>Пункт 2 (автоподбор) + <code>START.bat → 8 → 1</code> (DoH)</td></tr>
   <tr><td>Discord не открывается совсем</td><td><code>service.bat → 9</code> (обновить IPSet) → <code>general (ULTRA MAX).bat</code></td></tr>
   <tr><td>Голос в Discord «робот»</td><td><code>general (SIMPLE FAKE).bat</code> + <code>service.bat → 4 → udp</code></td></tr>
