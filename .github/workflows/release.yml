@@ -132,7 +132,9 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: |
           $ErrorActionPreference = 'Stop'
-          $script = Join-Path $env:GITHUB_WORKSPACE 'ci/.github/scripts/audit.py'
+          # Аудит берём из самого тега: правила проверок меняются вместе со сборкой,
+          # и скрипт с ветки по умолчанию бракует релиз за то, чего в нём ещё нет.
+          $script = Join-Path $env:GITHUB_WORKSPACE 'src/.github/scripts/audit.py'
           $target = Join-Path $env:GITHUB_WORKSPACE 'src'
           $log = Join-Path $env:RUNNER_TEMP 'audit.log'
           python -X utf8 $script $target 2>&1 | Tee-Object -FilePath $log
@@ -245,7 +247,8 @@ jobs:
             Where-Object { $_.Trim() })
           $manifestFiles = [string]$manifestLines.Count
 
-          $template = Get-Content (Join-Path $env:GITHUB_WORKSPACE 'ci/.github/release-notes.md') -Raw -Encoding utf8
+          # Текст релиза — из тега: шаблон с ветки по умолчанию описывает другую версию.
+          $template = Get-Content (Join-Path $env:GITHUB_WORKSPACE 'src/.github/release-notes.md') -Raw -Encoding utf8
           $values = [ordered]@{
             '{{TAG}}'            = $env:TAG
             '{{VERSION}}'        = $env:VERSION
