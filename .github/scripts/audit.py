@@ -147,6 +147,12 @@ def check_versions() -> None:
 # ---------------------------------------------------------------- 2. .bat
 def check_bat(rel: str) -> None:
     raw = read_bytes(rel)
+    # BOM в .bat - лотерея: часть версий cmd.exe проглатывает его молча, часть
+    # пытается выполнить "<BOM>@echo off" как команду, и тогда эхо остаётся
+    # включённым, а экран заливает служебными строками. В .bat он не нужен.
+    if raw.startswith(b"\xef\xbb\xbf"):
+        fail(f"{rel}: BOM в начале файла — cmd.exe может не выполнить первую строку")
+
     if raw.count(b"\n") != raw.count(b"\r\n"):
         fail(f"{rel}: переводы строк не CRLF")
     text = raw.decode("utf-8-sig", errors="replace")
