@@ -1,8 +1,8 @@
 @echo off
-:: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
+:: (c) 2026 ZAPRET ULTRA contributors. MIT License - see LICENSE.txt. Modified build of zapret-discord-youtube.
 :: Version of this build (ZAPRET ULTRA). Single source of truth: CI checks all
 :: consumers (START.bat, GUI, ULTRA strategies, docs, README) against it.
-set "LOCAL_VERSION=2.4.0"
+set "LOCAL_VERSION=2.4.1"
 :: Version of the Flowseal package this build is based on (its release tag).
 set "BASE_VERSION=2.0.0"
 :: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
@@ -118,7 +118,7 @@ echo      0. Exit
 echo.
 
 set /p "menu_choice=   Select option (0-13): "
-:: Ввод проверяем до перехода: пустая строка, пробелы и мусор вроде "1&2"
+:: Ввод проверяем до перехода: пустая строка, пробелы и мусор вроде "1 плюс 2"
 :: раньше уводили в случайную ветку, а "13x" молча ничего не делал.
 :: Теперь всё, кроме цифр, просто возвращает в меню.
 for /f "delims=0123456789" %%A in ("!menu_choice!") do set "menu_choice="
@@ -573,7 +573,7 @@ if !errorlevel!==0 (
 echo:
 
 :: OneDrive
-:: %~dp0 already ends with a backslash, so the old "echo %~dp0\ | findstr" pair
+:: %~dp0 already ends with a backslash, so the old "echo plus findstr" pair
 :: compared ...\zapret\\ against ...\OneDrive\\ and never matched - the check always
 :: reported "passed". A plain substring test does the job and needs no escaping.
 if defined OneDrive (

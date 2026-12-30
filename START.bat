@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 > nul
 :: 65001 - UTF-8
-:: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
+:: (c) 2026 ZAPRET ULTRA contributors. MIT License - see LICENSE.txt. Modified build of zapret-discord-youtube.
 :: ============================================================
 ::  ZAPRET ULTRA :: ГЛАВНОЕ МЕНЮ
 ::  Один вход на всю сборку: включить, подобрать, настроить,
@@ -27,7 +27,7 @@ exit /b
 set "ZAPRET_ADMIN_OK=1"
 
 cd /d "%~dp0"
-title ZAPRET ULTRA 2.4.0
+title ZAPRET ULTRA 2.4.1
 
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\tools.ps1" -Action"
 set "NET=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\net-autostart.ps1" -Action"
@@ -68,7 +68,7 @@ echo     ███╔╝ ███████║██████╔╝██�
 echo    ███╔╝  ██╔══██║██╔═══╝ ██╔══██╗██╔══╝     ██║
 echo   ███████╗██║  ██║██║     ██║  ██║███████╗   ██║
 echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   U L T R A
-echo   2.4.0  ·  обход DPI для YouTube и Discord  ·  MIT
+echo   2.4.1  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
 :: Сторож работает в сеансе 0, его окно с сообщением пользователь не видит,
 :: поэтому о своём провале он оставляет файл, а меню его показывает один раз.
@@ -101,7 +101,7 @@ echo.
 set "c="
 set /p "c=   Ваш выбор (0-12, по умолчанию 1): "
 if not defined c set "c=1"
-:: Ввод пропускаем только из цифр: защита от & | < > " и мусора.
+:: Ввод пропускаем только из цифр: защита от служебных символов cmd и мусора.
 :: Раньше мусор подменялся на "1", и "12abc" (выключить) запускал обход.
 :: Теперь любой не-цифровой символ возвращает в меню — как в service.bat.
 for /f "delims=0123456789" %%A in ("!c!") do set "c="

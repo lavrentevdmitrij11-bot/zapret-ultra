@@ -153,6 +153,17 @@ def check_bat(rel: str) -> None:
     if raw.startswith(b"\xef\xbb\xbf"):
         fail(f"{rel}: BOM в начале файла — cmd.exe может не выполнить первую строку")
 
+    # Комментарий - это не текст, а строка, которую cmd всё равно разбирает.
+    # "| " делит её на конвейер: левую часть запускает дочерний cmd, где "::"
+    # уже не метка, а команда, и пользователь видит "The system cannot find the
+    # drive specified". "&" точно так же выполняет всё, что стоит справа.
+    for num, line in enumerate(raw.decode("utf-8", errors="replace").splitlines(), 1):
+        stripped = line.strip()
+        is_comment = stripped.startswith("::") or re.match(r"(?i)^rem(\s|$)", stripped)
+        if is_comment and re.search(r"[|&]", stripped):
+            fail(f"{rel}:{num}: '|' или '&' в комментарии — cmd разберёт строку "
+                 f"как конвейер и выполнит её хвост")
+
     if raw.count(b"\n") != raw.count(b"\r\n"):
         fail(f"{rel}: переводы строк не CRLF")
     text = raw.decode("utf-8-sig", errors="replace")

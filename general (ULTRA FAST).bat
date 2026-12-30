@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 > nul
 :: 65001 - UTF-8
-:: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
+:: (c) 2026 ZAPRET ULTRA contributors. MIT License - see LICENSE.txt. Modified build of zapret-discord-youtube.
 :: ============================================================
-::  ZAPRET ULTRA FAST v2.4.0
+::  ZAPRET ULTRA FAST v2.4.1
 ::  Minimal overhead, max speed. For gaming / low ping.
 ::  - Single fake per profile, repeats=6
 ::  - No multidisorder/multisplit (less CPU, less latency)
