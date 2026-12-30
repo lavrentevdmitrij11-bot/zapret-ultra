@@ -7,7 +7,7 @@
 
 **Лицензия MIT.** Это не VPN: трафик идёт напрямую, IP не скрывается, скорость не режется туннелем.
 
-*Версия сборки: **2.3.2** — что изменилось, см. [CHANGELOG.md](CHANGELOG.md).*
+*Версия сборки: **2.4.0** — что изменилось, см. [CHANGELOG.md](CHANGELOG.md).*
 
 ---
 
@@ -39,11 +39,14 @@
 
 ## Графическая панель
 
-`GUI.bat` — тёмное окно, всё мышью: большая кнопка ВКЛ/ВЫКЛ, живой статус движка, выбор из 31 стратегии,
+`GUI.bat` — тёмное окно, всё мышью: большая кнопка ВКЛ/ВЫКЛ, живой статус движка, выбор из 30 стратегий,
 переключатели YouTube WS / IPSet / Game Filter, быстрые кнопки (автоподбор, скорость, исследование,
 инструменты, служба, ярлыки), журнал действий.
 
 ![Панель управления](docs/GUI-preview.png)
+
+*Снимок сделан на более ранней сборке: раскладка окна с тех пор не менялась, но подписи кнопок
+и строка статуса отличаются. Снимок переснимается, когда меняется сама раскладка.*
 
 ---
 
@@ -74,7 +77,7 @@ icons/               34 оригинальные иконки (.ico, 16–256 px
 bin/                 winws2.exe (zapret2 v1.0.9), WinDivert, фейк-пакеты
 lua/                 скрипты desync: fake, split, retry, quic-upgrade
 lists/               домены, IP-диапазоны, исключения
-utils/               движки: автоподбор, тесты, исследование, сторож, уборка логов
+utils/               движки: автоподбор, тесты, исследование, сторож, панель и трей
 docs/                инструкция, галерея иконок, скриншот панели
 licenses/            тексты лицензий zapret, Flowseal, WinDivert
 ```
@@ -144,9 +147,10 @@ Linux/macOS: `sha256sum -c SHA256SUM.txt` из папки сборки.
 
 | Компонент | Автор | Лицензия |
 |---|---|---|
-| zapret2 (`bin/winws2.exe`, `lua/`) | [bol-van](https://github.com/bol-van/zapret2) | MIT © 2016–2024 |
+| zapret2 (`bin/winws2.exe`, `lua/`) | [bol-van](https://github.com/bol-van/zapret2) | MIT © 2016–2026 |
 | zapret-discord-youtube (обвязка, стратегии) | [Flowseal](https://github.com/Flowseal/zapret-discord-youtube) | MIT |
 | WinDivert (`bin/WinDivert*.dll/.sys`) | [Basil00](https://github.com/basil00/WinDivert) | LGPLv3 / GPLv2 |
+| dpi-checkers (точки проверки в тестере) | [hyperion-cs](https://github.com/hyperion-cs/dpi-checkers) | Apache-2.0 |
 | ULTRA-надстройка: панель, автоподбор, диагностика, иконки | ZAPRET ULTRA contributors | MIT © 2026 |
 
 При перепубликации сохраняйте `LICENSE.txt`, `DISCLAIMER.md` и папку `licenses/`.

@@ -6,8 +6,17 @@ name: Audit
 # Локально: python .github/scripts/audit.py
 
 on:
+  # Ветки релизов и исправлений тоже должны проходить аудит: раньше проверка
+  # запускалась только на main, и ошибка доезжала до тега незамеченной.
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'release/**'
+      - 'fix/**'
+      - 'feat/**'
+      - 'arena/**'
+    tags:
+      - 'v*'
   pull_request:
   workflow_dispatch:
 
@@ -24,10 +33,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Забрать код
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 

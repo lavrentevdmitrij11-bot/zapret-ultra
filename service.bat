@@ -1,5 +1,8 @@
 @echo off
-set "LOCAL_VERSION=2.3.2"
+:: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
+:: Version of this build (ZAPRET ULTRA). Single source of truth: CI checks all
+:: consumers (START.bat, GUI, ULTRA strategies, docs, README) against it.
+set "LOCAL_VERSION=2.4.0"
 :: Version of the Flowseal package this build is based on (its release tag).
 set "BASE_VERSION=2.0.0"
 :: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
@@ -330,6 +333,7 @@ for /f "usebackq tokens=*" %%a in ("!selectedFile!") do (
         set "line=!line:%%GameFilterTCP%%=%GameFilterTCP%!"
         set "line=!line:%%GameFilterUDP%%=%GameFilterUDP%!"
         set "line=!line:%%YoutubeWSOptions%%=%YoutubeWSOptions%!"
+        set "line=!line:%%YoutubeWSLua%%=%YoutubeWSLua%!"
         set "line=!line:%%YoutubeWSProfile%%=%YoutubeWSProfile%!"
         set "args=!args! !line!"
     )
@@ -351,10 +355,24 @@ set SRVCNAME=zapret
 net stop %SRVCNAME% >nul 2>&1
 sc delete %SRVCNAME% >nul 2>&1
 sc create %SRVCNAME% binPath= "\"!BIN_PATH!winws2.exe\" !ARGS!" DisplayName= "zapret" start= auto
+if errorlevel 1 (
+    echo.
+    echo   [X] Service was not created. Run service.bat as Administrator.
+    pause
+    goto menu
+)
 sc description %SRVCNAME% "Zapret DPI bypass software"
 sc start %SRVCNAME%
+if errorlevel 1 (
+    echo.
+    echo   [!] Service created but did not start. Check Windows Event Log,
+    echo       antivirus exclusions and that no other winws2 is running.
+)
 for %%F in ("!file%choice%!") do (
     set "filename=%%~nF"
+    rem Panel, tray and watchdog read the strategy from utils\last_strategy.txt.
+    rem Service install never touched it: bypass worked, panel said "unknown".
+    > "%~dp0utils\last_strategy.txt" echo %%~nxF
 )
 reg add "HKLM\System\CurrentControlSet\Services\zapret" /v zapret-discord-youtube /t REG_SZ /d "!filename!" /f
 
@@ -372,6 +390,8 @@ if /i not "%~1"=="soft" (
 )
 
 :: Updates come from the fork repository, never from the upstream project.
+:: The ipset and hosts data files below are a separate matter: those are
+:: maintained upstream by Flowseal and are pulled from there on purpose.
 set "GITHUB_RELEASE_API=https://api.github.com/repos/lavrentevdmitrij11-bot/zapret-ultra/releases/latest"
 set "GITHUB_RELEASE_URL=https://github.com/lavrentevdmitrij11-bot/zapret-ultra/releases/latest"
 set "LATEST_VERSION="
@@ -389,7 +409,7 @@ if /i "%~1"=="soft" if exist "%ucFile%" (
     )
 )
 
-if not defined LATEST_VERSION for /f "delims=" %%A in ('powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { (Invoke-RestMethod -Uri \"%GITHUB_RELEASE_API%\" -TimeoutSec 8).tag_name.Substring(1) } catch { exit 1 }" 2^>nul') do set "LATEST_VERSION=%%A"
+if not defined LATEST_VERSION for /f "delims=" %%A in ('powershell -NoProfile -Command "try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 -bor 12288 } catch { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 }; try { (Invoke-RestMethod -Uri \"%GITHUB_RELEASE_API%\" -TimeoutSec 8).tag_name.Substring(1) } catch { exit 1 }" 2^>nul') do set "LATEST_VERSION=%%A"
 
 :: Error handling - a dead network must never stop the bypass from starting.
 if not defined LATEST_VERSION (
@@ -553,9 +573,13 @@ if !errorlevel!==0 (
 echo:
 
 :: OneDrive
+:: %~dp0 already ends with a backslash, so the old "echo %~dp0\ | findstr" pair
+:: compared ...\zapret\\ against ...\OneDrive\\ and never matched - the check always
+:: reported "passed". A plain substring test does the job and needs no escaping.
 if defined OneDrive (
-    echo %~dp0\ | findstr /I /C:"%OneDrive%\\" > nul
-    if !errorlevel!==0 (
+    set "pfOdPath=%~dp0"
+    set "pfOdRest=!pfOdPath:%OneDrive%=!"
+    if not "!pfOdRest!"=="!pfOdPath!" (
         call :PrintRed "[X] Zapret is installed in a OneDrive folder"
         call :PrintRed "If bypass doesn't work, try to move Zapret to another directory, for example in C:\zapret"
     ) else (
@@ -760,6 +784,9 @@ set "GameFilterMode=disabled"
 set "GameFilterTCPRange=1024-65535"
 set "GameFilterUDPRange=1024-65535"
 set "GameFilterStatus=disabled"
+:: "12" is not a real target: the strategies inline these variables into
+:: --wf-tcp-out=...,%GameFilterTCP% and the list must stay syntactically valid
+:: when the game filter is off. Port 12 carries no traffic, so nothing is hooked.
 set "GameFilter=12"
 set "GameFilterTCP=12"
 set "GameFilterUDP=12"
@@ -984,12 +1011,16 @@ set "YoutubeWSRequestedMode="
 set "YoutubeWSMode="
 set "YoutubeWSModeCount=0"
 set "YoutubeWSOptions="
+set "YoutubeWSLua="
 set "YoutubeWSProfile="
 
 for /f "tokens=2 delims==" %%A in ('findstr /i /r /x /c:"mode=[a-z][a-z0-9-]*" "%YoutubeWSFile%" 2^>nul') do set "YoutubeWSRequestedMode=%%A"
 if not exist "%YoutubeWSFile%" set "YoutubeWSRequestedMode=ws-disorder"
 
 :: Mode name, ClientHello actions, optional global argument.
+:: Важно: :youtube_ws_mode выбирает режим ТОЛЬКО при точном совпадении имени.
+:: Раньше первый вызов (disabled) всегда ставил YoutubeWSMode, и чужой
+:: или битый mode= тихо отключал YouTube WS вместо отката на ws-disorder.
 call :youtube_ws_mode disabled
 call :youtube_ws_mode ws-fake "--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5 --lua-desync=multidisorder:pos=1,midsld:ip_id=zero" "--blob=gz:0x00000000"
 call :youtube_ws_mode ws-disorder "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"
@@ -997,9 +1028,13 @@ call :youtube_ws_mode ws-disorder2 "--lua-desync=multidisorder:pos=1,sld+2,midsl
 
 :: An unknown mode name (a newer version wrote it, or a typo) used to leave
 :: the profile without any ClientHello actions while the menu showed "[ ]".
+:: Set the fallback directly: calling :youtube_ws_mode again would only add
+:: a duplicate entry to the switch menu without selecting anything.
 if not defined YoutubeWSMode (
     call :PrintYellow "[!] Unknown YouTube WS mode \"%YoutubeWSRequestedMode%\" - using ws-disorder"
-    call :youtube_ws_mode ws-disorder "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"
+    set "YoutubeWSMode=ws-disorder"
+    set "YoutubeWSActions=--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero"
+    set "YoutubeWSExtra="
 )
 
 if not exist "%YoutubeWSFile%" call :save_youtube_ws_settings
@@ -1007,8 +1042,14 @@ if /i "%YoutubeWSMode%"=="disabled" exit /b 0
 
 :: Core v1.0.9 ships wssize_fixer: the custom compensation lua is gone,
 :: the speed cure now comes from the engine itself.
-set "YoutubeWSOptions=--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@"%~dp0lua\wssize-retry.lua""
-if defined YoutubeWSExtra set "YoutubeWSOptions=%YoutubeWSOptions% %YoutubeWSExtra%"
+:: Two variables on purpose:
+::   YoutubeWSLua     - only what the WS profile itself needs (lua + blob);
+::   YoutubeWSOptions - the same plus the two engine flags the profile relies on.
+:: ULTRA strategies pass those flags themselves (they want them with WS off too),
+:: so they use %YoutubeWSLua% and no flag is ever duplicated on a command line.
+set "YoutubeWSLua=--lua-init=@"%~dp0lua\wssize-retry.lua""
+if defined YoutubeWSExtra set "YoutubeWSLua=%YoutubeWSLua% %YoutubeWSExtra%"
+set "YoutubeWSOptions=--wf-tcp-empty=1 --ipcache-hostname=1 %YoutubeWSLua%"
 set "YoutubeWSProfile=--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --lua-desync=wssize_first_retry --lua-desync=wssize_fixer:wsize=1:scale=1 --payload=tls_client_hello %YoutubeWSActions% --new"
 exit /b 0
 
@@ -1016,10 +1057,7 @@ exit /b 0
 :youtube_ws_mode
 set /a YoutubeWSModeCount+=1
 set "YoutubeWSMode%YoutubeWSModeCount%=%~1"
-if /i not "%YoutubeWSRequestedMode%"=="%~1" (
-    if defined YoutubeWSMode exit /b 0
-    if /i not "%~1"=="disabled" exit /b 0
-)
+if /i not "%YoutubeWSRequestedMode%"=="%~1" exit /b 0
 set "YoutubeWSMode=%~1"
 set "YoutubeWSActions=%~2"
 set "YoutubeWSExtra=%~3"
@@ -1360,9 +1398,9 @@ if exist "%SystemRoot%\System32\curl.exe" (
         "$ProgressPreference = 'SilentlyContinue';" ^
         "try {" ^
         "  $res = Invoke-WebRequest -Uri '%requestUrl%' -TimeoutSec 10 -UseBasicParsing;" ^
-        "  if ($res.StatusCode -ne 200) { exit 1 }"
-        "  $text = ([string]$res.Content) -replace \"`r`n\", \"`n\";"
-        "  [IO.File]::WriteAllText('%tempFile%', $text, (New-Object Text.UTF8Encoding($false)));"
+        "  if ($res.StatusCode -ne 200) { exit 1 }" ^
+        "  $text = ([string]$res.Content) -replace \"`r`n\", \"`n\";" ^
+        "  [IO.File]::WriteAllText('%tempFile%', $text, (New-Object Text.UTF8Encoding($false)));" ^
         "} catch { exit 1 }"
 )
 
@@ -1376,13 +1414,22 @@ if %hostsLines% LSS 10 (
     goto menu
 )
 
+:: Сравниваем только содержательные строки: первая строка файла из репозитория —
+:: комментарий, и его в системном hosts нет никогда, поэтому старая
+:: проверка всегда требовала обновления.
 set "firstLine="
 set "lastLine="
-for /f "usebackq delims=" %%a in ("%tempFile%") do (
+for /f "usebackq delims=" %%a in (`findstr /r /v /c:"^#" /c:"^$" "%tempFile%"`) do (
     if not defined firstLine (
         set "firstLine=%%a"
     )
     set "lastLine=%%a"
+)
+if not defined firstLine (
+    if exist "%tempFile%" del /f /q "%tempFile%" >nul 2>&1
+    call :PrintRed "Downloaded hosts file has no entries"
+    pause
+    goto menu
 )
 
 findstr /C:"!firstLine!" "%hostsFile%" >nul 2>&1
@@ -1444,13 +1491,16 @@ exit /b
 
 
 :: File download =======================
-:: call :download_file "<url>" "<destination>"
+:: call :download_file "<url>" "<destination>" [minimum bytes, default 1024]
 :: errorlevel 0 - success, 1 - failure. Writes raw bytes (no BOM, no EOL conversion),
 :: so the result is identical whether curl.exe exists or PowerShell is used instead.
+:: The size floor catches captive-portal and error pages served with code 200.
 :download_file
 setlocal EnableDelayedExpansion
 set "dlUrl=%~1"
 set "dlOut=%~2"
+set "dlMin=%~3"
+if not defined dlMin set "dlMin=1024"
 if exist "%dlOut%" del /f /q "%dlOut%" >nul 2>&1
 
 if exist "%SystemRoot%\System32\curl.exe" (
@@ -1461,7 +1511,7 @@ if exist "%SystemRoot%\System32\curl.exe" (
         curl --ssl-no-revoke -L -f -s -o "%dlOut%" "%dlUrl%"
     )
 ) else (
-    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $ErrorActionPreference='Stop'; (New-Object Net.WebClient).DownloadFile('%dlUrl%','%dlOut%')" >nul 2>&1
+    powershell -NoProfile -Command "try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 -bor 12288 } catch { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 }; $ErrorActionPreference='Stop'; (New-Object Net.WebClient).DownloadFile('%dlUrl%','%dlOut%')" >nul 2>&1
 )
 
 :: curl -f still writes a partial file on some errors: trust the exit code, not
@@ -1471,7 +1521,7 @@ if errorlevel 1 (
     endlocal & exit /b 1
 )
 if not exist "%dlOut%" ( endlocal & exit /b 1 )
-for %%F in ("%dlOut%") do if %%~zF LSS 1024 (
+for %%F in ("%dlOut%") do if %%~zF LSS !dlMin! (
     del /f /q "%dlOut%" >nul 2>&1
     endlocal & exit /b 1
 )

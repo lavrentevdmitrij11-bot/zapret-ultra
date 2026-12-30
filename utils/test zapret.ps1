@@ -1,8 +1,29 @@
-﻿# GitHub и проверяемые сайты требуют TLS 1.2; на старых Windows по умолчанию
+﻿# (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt
+# Based on the tester from Flowseal/zapret-discord-youtube (MIT).
+# GitHub и проверяемые сайты требуют TLS 1.2; на старых Windows по умолчанию
 # может включиться TLS 1.0, и проверка показала бы ложную блокировку.
-try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+# Присваивание Tls12 "в лоб" отключало уже разрешённый TLS 1.3, поэтому
+# нужные версии ДОБАВЛЯЮТСЯ к системным.
+try {
+    $want = [Net.SecurityProtocolType]::Tls12
+    try { $want = $want -bor [Net.SecurityProtocolType]'Tls13' } catch { }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor $want
+} catch { }
 
 $hasErrors = $false
+
+# Тестер, автоподбор и исследование перезапускают winws2 и гоняют трафик к
+# одним и тем же узлам. Запущенные одновременно, они портят замеры друг другу.
+$script:probeMutex = $null
+try {
+    $script:probeMutex = New-Object System.Threading.Mutex($false, 'Global\ZapretUltraProbe')
+    if (-not $script:probeMutex.WaitOne(0)) {
+        Write-Host "Another check is already running (auto-pick, tester or research)." -ForegroundColor Yellow
+        Write-Host "Wait for it to finish and start again." -ForegroundColor Yellow
+        Start-Sleep -Seconds 3
+        exit 1
+    }
+} catch { $script:probeMutex = $null }
 
 $rootDir = Split-Path $PSScriptRoot
 $listsDir = Join-Path $rootDir "lists"
@@ -32,24 +53,41 @@ function Wait-WinwsReady {
     return $false
 }
 
+<#
+    Тесты требуют пустого ipset-all.txt ("any"), а у пользователя там рабочий
+    список подсетей на сотни килобайт. Прежняя версия теряла его: при втором
+    запуске она копировала УЖЕ опустошённый файл поверх бэкапа.
+
+    Теперь:
+      * существующий бэкап никогда не перезаписывается - в нём настоящие данные;
+      * пустой или заглушечный список в бэкап не кладётся;
+      * флаг "ipset переключён" ставится ДО изменения файла, поэтому даже
+        закрытие окна крестиком не оставит список потерянным: следующий
+        запуск увидит флаг и всё вернёт.
+#>
 function Set-IpsetMode {
     param([string]$mode)
     $listFile = Join-Path $listsDir "ipset-all.txt"
     $backupFile = Join-Path $listsDir "ipset-all.test-backup.txt"
+    $flagFile = Join-Path $rootDir "ipset_switched.flag"
+
     if ($mode -eq "any") {
-        # Always backup current file (even if none)
-        if (Test-Path $listFile) {
-            Copy-Item $listFile $backupFile -Force
-        } else {
-            # If none, create empty backup
-            "" | Out-File $backupFile -Encoding UTF8
+        if (Test-Path $backupFile) {
+            Write-Host "[INFO] Keeping the existing ipset backup (it holds your real list)." -ForegroundColor DarkGray
+        } elseif (Test-Path $listFile) {
+            $raw = [IO.File]::ReadAllText($listFile)
+            if (-not [string]::IsNullOrWhiteSpace($raw)) {
+                Copy-Item $listFile $backupFile -Force
+            }
         }
-        # Make file empty
+        # Флаг - до изменения файла, иначе обрыв между ними теряет список.
+        "" | Out-File $flagFile -Encoding UTF8
         "" | Out-File $listFile -Encoding UTF8
     } elseif ($mode -eq "restore") {
         if (Test-Path $backupFile) {
             Move-Item $backupFile $listFile -Force
         }
+        Remove-Item -Path $flagFile -ErrorAction SilentlyContinue
     }
 }
 
@@ -412,13 +450,18 @@ $dpiTargets = @()
 # Config
 $targetDir = $rootDir
 if (-not $targetDir) { $targetDir = Split-Path -Parent $MyInvocation.MyCommand.Path }
-$batFiles = Get-ChildItem -Path $targetDir -Filter "*.bat" | Where-Object { $_.Name -notlike "service*" } | Sort-Object { [Regex]::Replace($_.Name, "(\d+)", { $args[0].Value.PadLeft(8, "0") }) }
+# Стратегия - это general*.bat. Фильтр "всё, кроме service*" затягивал в тест
+# START.bat и GUI.bat: тестер запускал меню, ждал его вечно и писал в отчёт
+# мусорный результат.
+$batFiles = Get-ChildItem -Path $targetDir -Filter "*.bat" | Where-Object { $_.Name -like "general*" } | Sort-Object { [Regex]::Replace($_.Name, "(\d+)", { $args[0].Value.PadLeft(8, "0") }) }
 
 $globalResults = @()
 
 # Select top-level test type (standard vs DPI checkers)
 function Read-TestType {
-    while ($true) {
+    # Счётчик попыток, а не while ($true): при запущенном без консоли скрипте
+    # Read-Host возвращает пустую строку мгновенно, и цикл жёг бы ядро процессора.
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
         Write-Host ""
         Write-Host "Select test type:" -ForegroundColor Cyan
         Write-Host "  [1] Standard tests (HTTP/ping)" -ForegroundColor Gray
@@ -430,11 +473,13 @@ function Read-TestType {
             default { Write-Host "Incorrect input. Please try again." -ForegroundColor Yellow }
         }
     }
+    Write-Host "No valid answer after 5 attempts - running standard tests." -ForegroundColor Yellow
+    return 'standard'
 }
 
 # Select test mode: all configs or custom subset
 function Read-ModeSelection {
-    while ($true) {
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
         Write-Host ""
         Write-Host "Select test run mode:" -ForegroundColor Cyan
         Write-Host "  [1] All configs" -ForegroundColor Gray
@@ -446,12 +491,14 @@ function Read-ModeSelection {
             default { Write-Host "Incorrect input. Please try again." -ForegroundColor Yellow }
         }
     }
+    Write-Host "No valid answer after 5 attempts - testing all configs." -ForegroundColor Yellow
+    return 'all'
 }
 
 function Read-ConfigSelection {
     param([array]$allFiles)
 
-    while ($true) {
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
         Write-Host "" 
         Write-Host "Available configs:" -ForegroundColor Cyan
         for ($i = 0; $i -lt $allFiles.Count; $i++) {
@@ -521,10 +568,13 @@ function Read-ConfigSelection {
         
         return $valid | ForEach-Object { $allFiles[$_ - 1] }
     }
+    Write-Host "No valid selection after 5 attempts - testing all configs." -ForegroundColor Yellow
+    return $allFiles
 }
 
-while ($true) {
-    $globalResults = @()
+# Раньше здесь стоял while ($true), который всё равно заканчивался exit:
+# цикл никогда не повторялся и только путал при чтении.
+$globalResults = @()
 $testType = Read-TestType
 $mode = Read-ModeSelection
 if ($mode -eq 'select') {
@@ -1096,6 +1146,5 @@ try {
     Remove-Item -Path $ipsetFlagFile -ErrorAction SilentlyContinue
 }
 
-    Wait-AnyKey
-    exit
-}
+Wait-AnyKey
+exit

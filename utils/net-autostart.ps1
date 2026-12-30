@@ -49,6 +49,9 @@ switch ($Action) {
 
         # $args - автоматическая переменная PowerShell: своё имя надёжнее
         $wdArgs = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $watchdog + '"'
+        # Путь вида D:\Soft & Tools\zapret делал XML задачи невалидным, и
+        # Планировщик отказывался её создавать с невнятной ошибкой.
+        $wdArgsXml = [Security.SecurityElement]::Escape($wdArgs)
         $xml = @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -94,7 +97,7 @@ switch ($Action) {
   <Actions Context="Author">
     <Exec>
       <Command>powershell.exe</Command>
-      <Arguments>$wdArgs</Arguments>
+      <Arguments>$wdArgsXml</Arguments>
     </Exec>
   </Actions>
 </Task>
@@ -118,15 +121,23 @@ switch ($Action) {
     }
 
     'status' {
-        $r = & schtasks /Query /TN $taskName /FO LIST 2>&1
-        if ($LASTEXITCODE -eq 0) {
-            Ok 'Автозапуск по сети: УСТАНОВЛЕН'
-            $r | Select-String 'Состояние|Status|Следующее|Next' | ForEach-Object { Write-Host "     $($_.Line.Trim())" }
+        # Поиск по словам "Состояние|Status" зависел от языка Windows.
+        # ScheduledTasks отдаёт те же данные полями, одинаково на любом языке.
+        $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+        if ($task) {
+            Ok "Автозапуск по сети: УСТАНОВЛЕН ($($task.State))"
+            $info = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
+            if ($info) {
+                Write-Host ("     Последний запуск : {0}" -f $info.LastRunTime) -ForegroundColor DarkGray
+                Write-Host ("     Следующий запуск : {0}" -f $info.NextRunTime) -ForegroundColor DarkGray
+            }
         } else {
             Warn 'Автозапуск по сети: не установлен'
         }
-        $wd = & schtasks /Query /TN 'ZapretUltraWatchdog' 2>&1
-        if ($LASTEXITCODE -eq 0) { Ok 'Сторожевой таймер (каждые 5 мин): активен' }
-        else { Warn 'Сторожевой таймер: не установлен (START.bat -> 8 -> 8)' }
+        if (Get-ScheduledTask -TaskName 'ZapretUltraWatchdog' -ErrorAction SilentlyContinue) {
+            Ok 'Сторожевой таймер (каждые 5 мин): активен'
+        } else {
+            Warn 'Сторожевой таймер: не установлен (START.bat -> 8 -> 8)'
+        }
     }
 }

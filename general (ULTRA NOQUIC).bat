@@ -3,10 +3,11 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA v2.3.2
-::  ГЛАВНОЕ: QUIC отбрасывается (drop), YouTube принудительно идёт по TCP
-::  - профиль "No QUIC (force TCP)": QUIC Initial к Google/YouTube не проходит
-::  - прочие UDP-профили касаются только остальных хостов
+::  ZAPRET ULTRA v2.4.0
+::  ГЛАВНОЕ: QUIC к Google/YouTube отбрасывается (drop), видео идёт по TCP
+::  - профиль "No QUIC (force TCP)": QUIC Initial только к list-google.txt
+::  - остальным хостам QUIC не трогаем: профиль "Domain Quic" ниже работает
+::    по list-general.txt, иначе Discord и прочие теряли бы UDP 443 без нужды
 ::  - YouTube WS (wssize fixer/retry) - ON by default
 ::  - ipcache-hostname + wf-tcp-empty for googlevideo speed
 ::  - Balanced repeats: speed vs stability
@@ -23,11 +24,15 @@ call "%~dp0service.bat" preflight
 if errorlevel 1 exit /b 1
 echo:
 
+:: Remember the running strategy: utils\watchdog.ps1 restarts exactly this file
+:: after a failure, and the tray icon shows its name.
+> "%~dp0utils\last_strategy.txt" echo %~nx0
+
 set "BIN=%~dp0bin\"
 set "LISTS=%~dp0lists\"
 set "LUA=%~dp0lua\"
 
-start "zapret: %~n0" /min "%BIN%winws2.exe" --wf-tcp-out=80,443,2053,2083,2087,2096,8443,%GameFilterTCP% --wf-udp-out=443,19294-19344,50000-50100,%GameFilterUDP% --wf-tcp-empty=1 --ipcache-hostname=1 --lua-gc=120 %YoutubeWSOptions% ^
+start "zapret: %~n0" /min "%BIN%winws2.exe" --wf-tcp-out=80,443,2053,2083,2087,2096,8443,%GameFilterTCP% --wf-udp-out=443,19294-19344,50000-50100,%GameFilterUDP% --wf-tcp-empty=1 --ipcache-hostname=1 --lua-gc=120 %YoutubeWSLua% ^
 
 --blob=zero4:0x00000000 ^
 
@@ -47,7 +52,7 @@ start "zapret: %~n0" /min "%BIN%winws2.exe" --wf-tcp-out=80,443,2053,2083,2087,2
 
 --name="No QUIC (force TCP)" ^
 --filter-udp=443 ^
---hostlist="%LISTS%list-google.txt" --hostlist="%LISTS%list-general.txt" ^
+--hostlist="%LISTS%list-google.txt" ^
 --payload=quic_initial ^
 --lua-desync=drop ^
 --new ^

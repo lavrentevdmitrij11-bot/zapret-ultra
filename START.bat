@@ -27,7 +27,7 @@ exit /b
 set "ZAPRET_ADMIN_OK=1"
 
 cd /d "%~dp0"
-title ZAPRET ULTRA 2.3.2
+title ZAPRET ULTRA 2.4.0
 
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\tools.ps1" -Action"
 set "NET=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\net-autostart.ps1" -Action"
@@ -40,10 +40,11 @@ set "AUTO=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\auto-p
 :: кто обновляется, старые файлы уже лежат - убираем один раз.
 if not exist "%~dp0utils\clean.done" call :clean_legacy
 
-:: ярлыки с иконками: в архиве они уже есть (относительные пути)
-:: при первом запуске пересобираем с абсолютными - так иконки не отваливаются
+:: Ярлыки с иконками уже есть в архиве и совпадают с SHA256SUM.txt.
+:: Досоздаём только недостающие (-OnlyIfMissing), чтобы проверка
+:: целостности сходилась и после первого запуска. Пересоздать все: 8 -> 14.
 if not exist "%~dp0utils\shortcuts.done" (
-    %SHORT% -Quiet
+    %SHORT% -Quiet -OnlyIfMissing
     if not errorlevel 1 echo. > "%~dp0utils\shortcuts.done"
 )
 
@@ -67,8 +68,15 @@ echo     ███╔╝ ███████║██████╔╝██�
 echo    ███╔╝  ██╔══██║██╔═══╝ ██╔══██╗██╔══╝     ██║
 echo   ███████╗██║  ██║██║     ██║  ██║███████╗   ██║
 echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   U L T R A
-echo   2.3.2  ·  обход DPI для YouTube и Discord  ·  MIT
+echo   2.4.0  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
+:: Сторож работает в сеансе 0, его окно с сообщением пользователь не видит,
+:: поэтому о своём провале он оставляет файл, а меню его показывает один раз.
+if exist "%~dp0utils\watchdog-alert.txt" (
+    echo.
+    call :PrintWarn
+    del /f /q "%~dp0utils\watchdog-alert.txt" >nul 2>&1
+)
 echo.
 echo   БЫСТРО
 echo      1. Включить обход             (лучшая универсальная стратегия)
@@ -93,8 +101,11 @@ echo.
 set "c="
 set /p "c=   Ваш выбор (0-12, по умолчанию 1): "
 if not defined c set "c=1"
-:: ввод пропускаем только из цифр: защита от & | < > " и мусора
-for /f "delims=0123456789" %%A in ("!c!") do set "c=1"
+:: Ввод пропускаем только из цифр: защита от & | < > " и мусора.
+:: Раньше мусор подменялся на "1", и "12abc" (выключить) запускал обход.
+:: Теперь любой не-цифровой символ возвращает в меню — как в service.bat.
+for /f "delims=0123456789" %%A in ("!c!") do set "c="
+if not defined c goto menu
 
 if "!c!"=="1"  goto run_best
 if "!c!"=="2"  goto autopick_menu
@@ -119,6 +130,9 @@ if not exist "!best!" set "best=%~dp0general (ULTRA).bat"
 if not exist "!best!" set "best=%~dp0general.bat"
 echo.
 echo   Запускаю !best! ...
+:: Имя стратегии нужно сторожу (utils\watchdog.ps1) и иконке в трее:
+:: без этой записи автовосстановление после сбоя не работало.
+for %%F in ("!best!") do > "%~dp0utils\last_strategy.txt" echo %%~nxF
 start "zapret ULTRA" /min "!best!"
 timeout /t 4 >nul
 tasklist /FI "IMAGENAME eq winws2.exe" 2>nul | findstr /I "winws2.exe" >nul
@@ -192,6 +206,7 @@ set "chosen=!file%pick%!"
 if not defined chosen goto menu
 echo.
 echo   Запускаю !chosen!
+> "%~dp0utils\last_strategy.txt" echo !chosen!
 start "zapret: !chosen!" /min "%~dp0!chosen!"
 timeout /t 4 >nul
 tasklist /FI "IMAGENAME eq winws2.exe" 2>nul | findstr /I "winws2.exe" >nul
@@ -277,7 +292,7 @@ echo.
 set "t="
 set /p "t=   Выбор (0-16): "
 if not defined t goto menu
-for /f "delims=0123456789" %%A in ("!t!") do goto menu
+for /f "delims=0123456789" %%A in ("!t!") do goto tools_menu
 
 if "!t!"=="0"  goto menu
 if "!t!"=="1"  ( %PS% doh-cloudflare   & goto after_action )
@@ -340,6 +355,12 @@ if defined had_svc (
 echo        Панель и иконку в трее закройте сами: крестик или "Выход" в меню иконки.
 pause
 goto menu
+
+:: ------------------------------------------------------------
+:PrintWarn
+echo   [!] Сторож не смог поднять обход автоматически.
+echo       Выберите другую стратегию: пункт 2 (автоподбор) или 4 (список).
+exit /b
 
 :: ------------------------------------------------------------
 :clean_legacy
