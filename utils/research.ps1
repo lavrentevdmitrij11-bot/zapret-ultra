@@ -12,24 +12,100 @@
 
     Результат: utils\research-report.txt + вывод в консоль с интерпретацией.
 
-    Запуск: START.bat → 12   (или powershell -File utils\research.ps1)
+    Запуск: START.bat → 10   (или powershell -File utils\research.ps1)
 #>
 [CmdletBinding()]
 param(
-    [string[]]$Hosts = @('www.youtube.com','redirector.googlevideo.com','i.ytimg.com',
-                         'discord.com','gateway.discord.gg','cdn.discordapp.com',
-                         'web.telegram.org','drive.google.com','chatgpt.com'),
+    # Пусто = взять список из utils\targets.txt (см. Get-TargetHosts ниже).
+    [string[]]$Hosts = @(),
     [switch]$NoPause
 )
 
-$ErrorActionPreference = 'SilentlyContinue'
+# SilentlyContinue глушил бы и настоящие ошибки скрипта; сетевые вызовы и так
+# обёрнуты в try/catch, а каждый Resolve-DnsName вызывается с -ErrorAction.
+$ErrorActionPreference = 'Stop'
 $utils = $PSScriptRoot
 $root  = Split-Path -Parent $utils
 $report = Join-Path $utils 'research-report.txt'
 
-$script:certCb = [System.Net.Security.RemoteCertificateValidationCallback]{
-    param($s,$c,$ch,$e) return $true
+# ---------- цели проверок ----------
+# Единственный список точек на всю сборку - utils\targets.txt. Строки
+# "# fast-check:" и "# research-extra:" тестер читает как комментарии, а
+# быстрые проверки берут из них имена узлов: адреса правятся в одном месте,
+# а не в четырёх скриптах, как было до 2.4.0.
+function Get-TargetHosts {
+    param([string]$File, [string[]]$Directives)
+    if (-not (Test-Path -LiteralPath $File)) { return @() }
+    $lines = @()
+    try { $lines = Get-Content -LiteralPath $File } catch { return @() }
+    $urls = @{}
+    foreach ($line in $lines) {
+        if ($line -match '^\s*(\w+)\s*=\s*"https?://([^"/]+)') { $urls[$matches[1]] = $matches[2] }
+    }
+    $picked = @()
+    foreach ($d in $Directives) {
+        foreach ($line in $lines) {
+            if ($line -match ('^\s*#\s*' + [Regex]::Escape($d) + '\s*:\s*(.+)$')) {
+                foreach ($item in ($matches[1] -split ',')) {
+                    $name = $item.Trim()
+                    if (-not $name) { continue }
+                    if ($urls.ContainsKey($name)) { $picked += $urls[$name] }
+                    elseif ($name -match '^[A-Za-z0-9._-]+$') { $picked += $name }
+                }
+            }
+        }
+    }
+    return @($picked | Select-Object -Unique)
 }
+
+if (-not $Hosts -or $Hosts.Count -eq 0) {
+    $Hosts = Get-TargetHosts -File (Join-Path $utils 'targets.txt') -Directives @('fast-check', 'research-extra')
+}
+if (-not $Hosts -or $Hosts.Count -eq 0) {
+    $Hosts = @('www.youtube.com','redirector.googlevideo.com','i.ytimg.com',
+               'discord.com','gateway.discord.gg','cdn.discordapp.com',
+               'web.telegram.org','drive.google.com','chatgpt.com')
+}
+
+# TLS 1.2/1.3 поверх системных настроек, без их затирания.
+try {
+    $want = [Net.SecurityProtocolType]::Tls12
+    try { $want = $want -bor [Net.SecurityProtocolType]'Tls13' } catch {}
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor $want
+} catch {}
+
+<#
+    Сертификат проверяем по-настоящему. Со свободным callback'ом ответ
+    DPI-заглушки с чужим сертификатом засчитывался как "TLS ок", и
+    исследование показывало зелёный там, где соединение подменено.
+    Отдельно отмечаем именно ошибку сертификата: это признак подмены.
+#>
+$script:certBad = @{}
+$script:certHost = ''
+$script:certCb = [System.Net.Security.RemoteCertificateValidationCallback]{
+    param($s,$c,$ch,$e)
+    if ($e -ne [System.Net.Security.SslPolicyErrors]::None) {
+        if ($script:certHost) { $script:certBad[$script:certHost] = [string]$e }
+        return $false
+    }
+    return $true
+}
+
+# Единый таймаут на сетевую операцию: 21-секундное ожидание Connect() на
+# девяти узлах превращало исследование в многоминутное.
+$script:netTimeoutMs = 4000
+
+# Исследование гоняет трафик к тем же узлам, что автоподбор и тестер.
+# Общий мьютекс не даёт им мешать друг другу.
+$script:rsMutex = $null
+try {
+    $script:rsMutex = New-Object System.Threading.Mutex($false, 'Global\ZapretUltraProbe')
+    if (-not $script:rsMutex.WaitOne(0)) {
+        Write-Host 'Уже идёт другая проверка (автоподбор, тестер или исследование).' -ForegroundColor Yellow
+        if (-not $NoPause) { Read-Host 'Нажмите Enter, чтобы закрыть' | Out-Null }
+        exit 1
+    }
+} catch { $script:rsMutex = $null }
 
 $out = New-Object System.Collections.Generic.List[string]
 function W([string]$line, [string]$color = 'Gray') {
@@ -50,21 +126,54 @@ W ''
 
 # ---------- 1. DNS ----------
 W ' [1] DNS: подмена ответов?' 'Cyan'
-foreach ($h in $Hosts | Select-Object -First 5) {
-    $sys = (Resolve-DnsName -Name $h -Type A -DnsOnly -ErrorAction SilentlyContinue |
-            Where-Object { $_.IPAddress } | Select-Object -First 1).IPAddress
-    $cf  = $null
+
+<#
+    Сравнивать первый адрес локального резолвера с первым адресом 1.1.1.1
+    нельзя: CDN выдаёт разные адреса при каждом запросе, и честный ответ
+    выглядел как подмена. Сравниваем МНОЖЕСТВА адресов, а тревогу поднимаем
+    только на настоящем признаке заглушки - сером или нулевом адресе.
+    Проверяются все узлы, а не первые пять.
+#>
+function Resolve-Ips([string]$name, [string]$server) {
     try {
-        $r = Resolve-DnsName -Name $h -Type A -Server 1.1.1.1 -DnsOnly -ErrorAction Stop |
-             Where-Object { $_.IPAddress } | Select-Object -First 1
-        $cf = $r.IPAddress
-    } catch {}
-    if (-not $sys) { W ("   {0,-30} локальный DNS: НЕТ ОТВЕТА" -f $h) 'Yellow' }
-    elseif (-not $cf) { W ("   {0,-30} {1,-16} (через 1.1.1.1 недоступно)" -f $h, $sys) }
-    else {
-        $same = ($sys -eq $cf)
-        W ("   {0,-30} локальный: {1,-16} Cloudflare: {2,-16} {3}" -f $h, $sys, $cf, $(if ($same) { 'совпадает' } else { 'РАСХОЖДЕНИЕ — возможна подмена' })) `
-          $(if ($same) { 'Gray' } else { 'Yellow' })
+        $p = @{ Name = $name; Type = 'A'; DnsOnly = $true; ErrorAction = 'Stop' }
+        if ($server) { $p['Server'] = $server }
+        return @(Resolve-DnsName @p | Where-Object { $_.IPAddress } | ForEach-Object { $_.IPAddress } | Sort-Object -Unique)
+    } catch { return @() }
+}
+
+function Test-StubIp([string]$ip) {
+    if (-not $ip) { return $false }
+    return ($ip -eq '0.0.0.0' -or $ip -eq '127.0.0.1' -or
+            $ip -like '10.*' -or $ip -like '192.168.*' -or $ip -like '169.254.*' -or
+            $ip -match '^172\.(1[6-9]|2[0-9]|3[01])\.')
+}
+
+$dnsSuspect = @()
+foreach ($h in $Hosts) {
+    $sys = Resolve-Ips $h $null
+    $cf  = Resolve-Ips $h '1.1.1.1'
+
+    if ($sys.Count -eq 0) {
+        W ("   {0,-30} локальный DNS: НЕТ ОТВЕТА" -f $h) 'Yellow'
+        $dnsSuspect += $h
+        continue
+    }
+    if ($cf.Count -eq 0) {
+        W ("   {0,-30} {1,-16} (через 1.1.1.1 недоступно)" -f $h, $sys[0])
+        continue
+    }
+
+    $common = @($sys | Where-Object { $cf -contains $_ })
+    $stub   = @($sys | Where-Object { Test-StubIp $_ })
+
+    if ($stub.Count -gt 0) {
+        W ("   {0,-30} локальный: {1,-16} ЗАГЛУШКА (серый адрес)" -f $h, $sys[0]) 'Red'
+        $dnsSuspect += $h
+    } elseif ($common.Count -gt 0) {
+        W ("   {0,-30} локальный: {1,-16} Cloudflare: {2,-16} совпадает" -f $h, $sys[0], $cf[0])
+    } else {
+        W ("   {0,-30} локальный: {1,-16} Cloudflare: {2,-16} другие адреса (обычно это CDN)" -f $h, $sys[0], $cf[0]) 'DarkGray'
     }
 }
 W ''
@@ -85,7 +194,7 @@ foreach ($h in $Hosts) {
         $c = New-Object Net.Sockets.TcpClient
         try {
             $iar = $c.BeginConnect($ip, 443, $null, $null)
-            if ($iar.AsyncWaitHandle.WaitOne(4000)) { $c.EndConnect($iar); $tcpOk = $true }
+            if ($iar.AsyncWaitHandle.WaitOne($script:netTimeoutMs)) { $c.EndConnect($iar); $tcpOk = $true }
         } catch {}
         finally { $sw.Stop(); $tcpMs = [int]$sw.ElapsedMilliseconds; $c.Dispose() }
     }
@@ -94,11 +203,12 @@ foreach ($h in $Hosts) {
     $tlsOk = $false; $ssl = $null; $tcp2 = $null
     try {
         $tcp2 = New-Object Net.Sockets.TcpClient
+        $script:certHost = $h
         $iar = $tcp2.BeginConnect($h, 443, $null, $null)
-        if ($iar.AsyncWaitHandle.WaitOne(4000)) {
+        if ($iar.AsyncWaitHandle.WaitOne($script:netTimeoutMs)) {
             $tcp2.EndConnect($iar)
             $ssl = New-Object Net.Security.SslStream($tcp2.GetStream(), $false, $script:certCb)
-            $ssl.ReadTimeout = 4000; $ssl.WriteTimeout = 4000
+            $ssl.ReadTimeout = $script:netTimeoutMs; $ssl.WriteTimeout = $script:netTimeoutMs
             $ssl.AuthenticateAsClient($h)
             $tlsOk = $true
         }
@@ -110,9 +220,13 @@ foreach ($h in $Hosts) {
     if ($tlsOk) {
         $c3 = New-Object Net.Sockets.TcpClient; $s3 = $null
         try {
-            $c3.Connect($h, 443)
+            # Connect() без таймаута ждал системные ~21 секунду на каждом
+            # недоступном узле - на девяти узлах это минуты тишины.
+            $iar3 = $c3.BeginConnect($h, 443, $null, $null)
+            if (-not $iar3.AsyncWaitHandle.WaitOne($script:netTimeoutMs)) { throw 'connect timeout' }
+            $c3.EndConnect($iar3)
             $s3 = New-Object Net.Security.SslStream($c3.GetStream(), $false, $script:certCb)
-            $c3.ReceiveTimeout = 5000; $s3.ReadTimeout = 5000
+            $c3.ReceiveTimeout = $script:netTimeoutMs; $s3.ReadTimeout = $script:netTimeoutMs
             $s3.AuthenticateAsClient($h)
             $req = "HEAD / HTTP/1.1`r`nHost: $h`r`nUser-Agent: zapret-ultra`r`nConnection: close`r`n`r`n"
             $b = [Text.Encoding]::ASCII.GetBytes($req)
@@ -164,6 +278,15 @@ if ($sniblocks.Count -gt 0) {
 if ($ipblocks.Count -gt 0) {
     W ("   Похоже на блокировку по IP у: {0}" -f (($ipblocks | ForEach-Object { $_.Host }) -join ', ')) 'Red'
     W '   DPI-обход тут бессилен: нужен прокси/VPN именно для этих сервисов.'
+}
+if ($script:certBad.Count -gt 0) {
+    W ("   Подменённый сертификат у: {0}" -f (($script:certBad.Keys | Sort-Object) -join ', ')) 'Red'
+    W '   Это не DPI-фильтр, а перехват TLS: трафик расшифровывает посредник'
+    W '   (корпоративный прокси, антивирус с HTTPS-сканированием или провайдер).'
+}
+if ($dnsSuspect.Count -gt 0) {
+    W ("   DNS отвечает заглушкой для: {0}" -f ($dnsSuspect -join ', ')) 'Yellow'
+    W '   Поможет DoH: START.bat → 8 → 1 (DNS провайдера перестанет врать).'
 }
 
 if (-not $winws) {

@@ -3,7 +3,7 @@ chcp 65001 > nul
 :: 65001 - UTF-8
 :: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: ============================================================
-::  ZAPRET ULTRA v2.3.2
+::  ZAPRET ULTRA v2.4.0
 ::  Best combined strategy: FAKE TLS AUTO + EXP + ALT14
 ::  - QUIC v1->v2 upgrade (quic-upgrade.lua)
 ::  - YouTube WS (wssize fixer/retry) - ON by default
@@ -22,11 +22,15 @@ call "%~dp0service.bat" preflight
 if errorlevel 1 exit /b 1
 echo:
 
+:: Remember the running strategy: utils\watchdog.ps1 restarts exactly this file
+:: after a failure, and the tray icon shows its name.
+> "%~dp0utils\last_strategy.txt" echo %~nx0
+
 set "BIN=%~dp0bin\"
 set "LISTS=%~dp0lists\"
 set "LUA=%~dp0lua\"
 
-start "zapret: %~n0" /min "%BIN%winws2.exe" --wf-tcp-out=80,443,2053,2083,2087,2096,8443,%GameFilterTCP% --wf-udp-out=443,19294-19344,50000-50100,%GameFilterUDP% --wf-tcp-empty=1 --ipcache-hostname=1 --lua-gc=120 %YoutubeWSOptions% ^
+start "zapret: %~n0" /min "%BIN%winws2.exe" --wf-tcp-out=80,443,2053,2083,2087,2096,8443,%GameFilterTCP% --wf-udp-out=443,19294-19344,50000-50100,%GameFilterUDP% --wf-tcp-empty=1 --ipcache-hostname=1 --lua-gc=120 %YoutubeWSLua% ^
 
 --blob=zero4:0x00000000 ^
 

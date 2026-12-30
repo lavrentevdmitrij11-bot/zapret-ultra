@@ -33,7 +33,31 @@ function Test-Admin {
         return $pr.IsInRole([Security.Principal.WindowsBuiltinRole]::Administrator)
     } catch { return $false }
 }
+# ---------- один экземпляр ----------
+# Каждый экземпляр держит таймер и опрашивает процессы. Две панели сразу -
+# это лишний расход на слабом ноутбуке, поэтому вторая просто закрывается.
+# Проверка идёт ДО запроса прав: иначе второй запуск успевал показать ещё одно
+# окно UAC и только после повышения понимал, что панель уже открыта.
+# Метка целостности Low нужна, чтобы обычный (не повышенный) запуск увидел
+# мьютекс панели, уже работающей от администратора: иначе он его просто не
+# откроет и покажет лишнее окно UAC.
+$script:guiMutex = $null
+try {
+    $created = $false
+    try {
+        $sec = New-Object System.Security.AccessControl.MutexSecurity
+        $sec.SetSecurityDescriptorSddlForm('D:(A;;0x1F0001;;;WD)S:(ML;;NW;;;LW)')
+        $script:guiMutex = New-Object System.Threading.Mutex($false, 'Local\ZapretUltraGui', [ref]$created, $sec)
+    } catch {
+        $script:guiMutex = New-Object System.Threading.Mutex($false, 'Local\ZapretUltraGui')
+    }
+    if (-not $script:guiMutex.WaitOne(0)) { exit }
+} catch { $script:guiMutex = $null }
+
 if (-not (Test-Admin)) {
+    # Мьютекс освобождаем до повышения прав: его должен взять уже новый,
+    # административный экземпляр.
+    try { if ($script:guiMutex) { $script:guiMutex.ReleaseMutex(); $script:guiMutex.Dispose(); $script:guiMutex = $null } } catch {}
     try {
         Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"')
@@ -42,13 +66,19 @@ if (-not (Test-Admin)) {
     exit
 }
 
-# ---------- один экземпляр ----------
-# Каждый экземпляр держит таймер и опрашивает процессы. Две панели сразу -
-# это лишний расход на слабом ноутбуке, поэтому вторая просто закрывается.
-try {
-    $script:guiMutex = New-Object System.Threading.Mutex($false, 'Local\ZapretUltraGui')
-    if (-not $script:guiMutex.WaitOne(0)) { exit }
-} catch { }
+# ---------- версия сборки ----------
+# Единственный источник правды - service.bat. Раньше номер был вписан в трёх
+# местах этого файла и расходился с остальной сборкой после релиза.
+function Get-BuildVersion {
+    try {
+        foreach ($l in [IO.File]::ReadAllLines((Join-Path $root 'service.bat'))) {
+            if ($l -match '^\s*set\s+"LOCAL_VERSION=([0-9][0-9.]*)"') { return $Matches[1] }
+        }
+    } catch {}
+    return ''
+}
+$ver = Get-BuildVersion
+$verText = if ($ver) { "v$ver" } else { '' }
 
 # ---------- палитра ----------
 $C = @{
@@ -66,7 +96,7 @@ $C = @{
 
 # ---------- окно ----------
 $form = New-Object Windows.Forms.Form
-$form.Text = 'ZAPRET ULTRA 2.3.2'
+$form.Text = ('ZAPRET ULTRA ' + $ver).Trim()
 $form.ClientSize = New-Object Drawing.Size(940, 660)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $C.bg
@@ -91,7 +121,7 @@ $logo.ForeColor = $C.txt
 $logo.SetBounds(24, 16, 340, 40)
 
 $sub = New-Object Windows.Forms.Label
-$sub.Text = 'обход DPI для YouTube и Discord   ·   v2.3.2   ·   MIT'
+$sub.Text = (@('обход DPI для YouTube и Discord', $verText, 'MIT') | Where-Object { $_ }) -join '   ·   '
 $sub.ForeColor = $C.dim
 $sub.SetBounds(26, 56, 520, 20)
 
@@ -210,9 +240,12 @@ $lblLog.Text = 'Журнал'
 $lblLog.ForeColor = $C.dim
 $lblLog.SetBounds(24, 350, 200, 18)
 
-$log = New-Object Windows.Forms.TextBox
+# RichTextBox вместо TextBox: обычное поле не умеет раскрашивать строки,
+# из-за чего ошибки терялись в общем потоке журнала.
+$log = New-Object Windows.Forms.RichTextBox
 $log.Multiline = $true
 $log.ReadOnly = $true
+$log.DetectUrls = $false
 $log.ScrollBars = 'Vertical'
 $log.BackColor = $C.panel
 $log.ForeColor = $C.txt
@@ -235,9 +268,14 @@ $script:enginePid = 0
 
 function Say([string]$text, [string]$kind = 'info') {
     $stamp = (Get-Date).ToString('HH:mm:ss')
-    $line = "[$stamp] $text"
-    $log.AppendText($line + [Environment]::NewLine)
-    $log.SelectionStart = $log.Text.Length
+    $mark = switch ($kind) { 'err' { '[X]' } 'warn' { '[!]' } 'ok' { '[+]' } default { '   ' } }
+    $color = switch ($kind) { 'err' { $C.danger } 'warn' { $C.warn } 'ok' { $C.accent2 } default { $C.txt } }
+    $log.SelectionStart = $log.TextLength
+    $log.SelectionLength = 0
+    $log.SelectionColor = $color
+    $log.AppendText("[$stamp] $mark $text" + [Environment]::NewLine)
+    $log.SelectionColor = $C.txt
+    $log.SelectionStart = $log.TextLength
     $log.ScrollToCaret()
 }
 
@@ -250,10 +288,39 @@ function Get-EngineState {
 
 # Рабочий список IPSet - это файл с реальными подсетями. Заглушка
 # 203.0.113.113/32 и пустой файл означают "фильтр по IP выключен".
+# Порог в 4096 байт врал в обе стороны: короткий рабочий список считался
+# выключенным, а большой файл из одних комментариев - включённым. Считаем
+# реальные адреса и останавливаемся, как только их набралось достаточно.
 function Test-IpsetReal([string]$path) {
     if (-not $path) { return $false }
     if (-not (Test-Path -LiteralPath $path)) { return $false }
-    try { return ((Get-Item -LiteralPath $path).Length -ge 4096) } catch { return $false }
+    try {
+        $seen = 0
+        foreach ($line in [IO.File]::ReadLines($path)) {
+            $t = $line.Trim()
+            if (-not $t -or $t.StartsWith('#') -or $t.StartsWith(';')) { continue }
+            if ($t -eq '203.0.113.113/32') { continue }   # заглушка "выключено"
+            if ($t -match '^[0-9a-fA-F:.]+(/\d{1,3})?$') {
+                $seen++
+                if ($seen -ge 2) { return $true }
+            }
+        }
+        return $false
+    } catch { return $false }
+}
+
+# Файлы-флаги (youtube_ws.enabled, game_filter.enabled) - это "mode=значение"
+# плюс необязательные строки настроек. Отсутствие файла означает режим по
+# умолчанию, который задаёт вызывающая сторона.
+function Get-FlagMode([string]$path, [string]$default) {
+    if (-not (Test-Path -LiteralPath $path)) { return $default }
+    try {
+        foreach ($line in Get-Content -LiteralPath $path -ErrorAction Stop) {
+            if ($line -match '^\s*mode\s*=\s*([A-Za-z0-9-]+)\s*$') { return $Matches[1].ToLower() }
+            if ($line -match '^\s*(all|tcp|udp)\s*$') { return $Matches[1].ToLower() }
+        }
+    } catch {}
+    return $default
 }
 
 function Get-StrategyList {
@@ -320,13 +387,11 @@ function Set-Ui {
         $btnPower.Text = 'ВКЛЮЧИТЬ ОБХОД'
         $btnPower.BackColor = $C.accent
     }
-    # переключатели читаем из файлов
-    $ws = Join-Path $utils 'youtube_ws.enabled'
-    $boxWs.Checked = Test-Path -LiteralPath $ws
-    $ipsec = Join-Path $root 'lists\ipset-all.txt'
-    $boxIp.Checked = Test-IpsetReal $ipsec
-    $gf = Join-Path $utils 'game_filter.enabled'
-    $boxGame.Checked = Test-Path -LiteralPath $gf
+    # Переключатели читаем из файлов. Важно смотреть на режим внутри файла,
+    # а не на его наличие: service.bat пишет туда mode=disabled.
+    $boxWs.Checked   = (Get-FlagMode (Join-Path $utils 'youtube_ws.enabled') 'ws-disorder') -ne 'disabled'
+    $boxIp.Checked   = Test-IpsetReal (Join-Path $root 'lists\ipset-all.txt')
+    $boxGame.Checked = (Get-FlagMode (Join-Path $utils 'game_filter.enabled') 'disabled') -ne 'disabled'
 }
 
 # ---------- обработчики ----------
@@ -342,7 +407,7 @@ $btnPower.Add_Click({
             if (-not $pick) { $pick = 'general (ULTRA MAX).bat' }
             Start-Bat $pick
             Say "Запуск $pick — жду движок..."
-            if (Wait-Engine 8) { Say "Обход включён: $pick" } else { Say 'Движок не поднялся — проверьте антивирус и права.' 'err' }
+            if (Wait-Engine 8) { Say "Обход включён: $pick" 'ok' } else { Say 'Движок не поднялся — проверьте антивирус и права.' 'err' }
         }
     } catch {
         Say "Ошибка: $($_.Exception.Message)" 'err'
@@ -360,7 +425,7 @@ $btnApply.Add_Click({
     Start-Sleep -Milliseconds 600
     Start-Bat $pick
     if (Wait-Engine 8) {
-        Say "Применена стратегия: $pick"
+        Say "Применена стратегия: $pick" 'ok'
         try { Set-Content -LiteralPath (Join-Path $utils 'last_strategy.txt') -Value $pick -Encoding UTF8 } catch {}
     } else {
         Say "Стратегия $pick не поднялась." 'err'
@@ -369,17 +434,22 @@ $btnApply.Add_Click({
     Set-Ui
 })
 
+# service.bat считает ОТСУТСТВИЕ файла признаком "включено по умолчанию"
+# и сам создаёт его заново с mode=ws-disorder. Поэтому удаление файла
+# не выключало YouTube WS: галочка возвращалась при следующем запуске.
+# Выключение теперь записывается явно - mode=disabled.
 $boxWs.Add_Click({
     $f = Join-Path $utils 'youtube_ws.enabled'
     try {
         if ($boxWs.Checked) {
             Set-Content -LiteralPath $f -Value 'mode=ws-disorder2' -Encoding ASCII
-            Say 'YouTube WS включён (ws-disorder2). Перезапустите стратегию.'
+            Say 'YouTube WS включён (ws-disorder2). Перезапустите стратегию.' 'ok'
         } else {
-            Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
-            Say 'YouTube WS выключен.'
+            Set-Content -LiteralPath $f -Value 'mode=disabled' -Encoding ASCII
+            Say 'YouTube WS выключен. Перезапустите стратегию.'
         }
     } catch { Say 'Не удалось изменить YouTube WS.' 'err' }
+    Set-Ui
 })
 
 $boxIp.Add_Click({
@@ -414,13 +484,29 @@ $boxIp.Add_Click({
     Set-Ui
 })
 
+# В game_filter.enabled кроме mode= лежат заданные пользователем диапазоны
+# портов (tcp=, udp=). Раньше галочка переписывала файл целиком и диапазоны
+# пропадали - теперь меняется только строка режима.
 $boxGame.Add_Click({
     $f = Join-Path $utils 'game_filter.enabled'
     try {
-        if ($boxGame.Checked) { Set-Content -LiteralPath $f -Value 'mode=all' -Encoding ASCII }
-        else { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
-        Say 'Game Filter изменён. Перезапустите стратегию.'
+        $keep = @()
+        if (Test-Path -LiteralPath $f) {
+            $keep = @(Get-Content -LiteralPath $f -ErrorAction SilentlyContinue |
+                      Where-Object { $_ -match '^\s*(tcp|udp)\s*=\s*\S' })
+        }
+        if ($boxGame.Checked) {
+            Set-Content -LiteralPath $f -Value (@('mode=all') + $keep) -Encoding ASCII
+            Say 'Game Filter включён (TCP и UDP). Перезапустите стратегию.' 'ok'
+        } elseif ($keep.Count) {
+            Set-Content -LiteralPath $f -Value (@('mode=disabled') + $keep) -Encoding ASCII
+            Say 'Game Filter выключен, диапазоны портов сохранены. Перезапустите стратегию.'
+        } else {
+            Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+            Say 'Game Filter выключен. Перезапустите стратегию.'
+        }
     } catch { Say 'Не удалось изменить Game Filter.' 'err' }
+    Set-Ui
 })
 
 function Start-Ps([string]$script, [string[]]$extra = @()) {
@@ -436,7 +522,7 @@ foreach ($b in $actionButtons) {
             'autopick'  { Start-Ps 'auto-pick.ps1' @('-Only','*ULTRA*','-Warmup','7'); Say 'Автоподбор запущен в отдельном окне (~4 минуты).' }
             'speedtest' { Start-Ps 'speedtest.ps1'; Say 'Замер скорости запущен в отдельном окне.' }
             'shortcuts' { Start-Ps 'shortcuts.ps1'; Say 'Ярлыки пересоздаются — список появится в папке shortcuts.' }
-            'tools'     { Start-Process -FilePath (Join-Path $root 'START.bat') -WorkingDirectory $root | Out-Null; Say 'Открыто меню: пункт 8 — инструменты.' }
+            'tools'     { Start-Process -FilePath (Join-Path $root 'START.bat') -WorkingDirectory $root | Out-Null; Say 'Открыто меню ZAPRET ULTRA — раздел «Инструменты».' }
             'docs'      { $p = Join-Path $root 'docs\ИНСТРУКЦИЯ.html'; if (Test-Path -LiteralPath $p) { Start-Process $p }; Say 'Открыта инструкция.' }
             'folder'    { Start-Process -FilePath $root; Say 'Открыта папка сборки.' }
             default     { Start-Bat $tag }
@@ -452,7 +538,7 @@ $timer.Start()
 
 # ---------- старт ----------
 $form.Add_Shown({
-    Say 'ZAPRET ULTRA 2.3.2 — панель управления.'
+    Say (('ZAPRET ULTRA ' + $ver).Trim() + ' — панель управления.')
     if (-not (Test-Admin)) { Say 'Нет прав администратора: запуск обхода будет недоступен.' 'err' }
     foreach ($s in Get-StrategyList) { [void]$cmbStrat.Items.Add($s) }
     foreach ($pref in @('general (ULTRA MAX).bat', 'general (ULTRA).bat', 'general.bat')) {

@@ -27,11 +27,11 @@ CloudflareDNS1001     = "PING:1.0.0.1"
 GoogleDNS8888         = "PING:8.8.8.8"
 GoogleDNS8844         = "PING:8.8.4.4"
 ### YouTube playback (ULTRA additions)
-YouTubePlayback       = "https://rr1---sn-gvbxgn-tt1e.googlevideo.com"
+# Имена вида rr1---sn-gvbxgn-tt1e.googlevideo.com живут считанные часы: такой
+# узел переставал резолвиться и каждая стратегия получала лишний провал.
+# Постоянные точки входа дают тот же ответ о доступности видеотракта.
 YouTubeManifest       = "https://manifest.googlevideo.com"
 YouTubeAPI            = "https://youtubei.googleapis.com"
-YouTubeStatic         = "https://i.ytimg.com"
-GoogleVideoRedirect   = "https://redirector.googlevideo.com"
 GoogleGvt1            = "https://redirector.gvt1.com"
 ### Discord (ULTRA additions)
 DiscordMedia          = "https://media.discordapp.net"
@@ -40,3 +40,13 @@ DiscordStatus         = "https://discordstatus.com"
 ### Cloudflare ECH / anti-censorship (ULTRA additions)
 CloudflareECH         = "https://cloudflare-ech.com"
 CloudflareTrace       = "https://www.cloudflare.com/cdn-cgi/trace"
+
+### Fast checks - AUTO-PICK, SPEEDTEST, research, watchdog
+# The tester above walks every key in this file. The quick checks must not:
+# auto-pick probes its list once per strategy, so 20 hosts would turn a
+# 3-minute run into half an hour. They read the directives below instead.
+# A name that is a key above resolves to its host; anything else is used
+# as a host name as is. These lines are comments for the tester.
+# fast-check: DiscordMain, DiscordCDN, YouTubeWeb, YouTubeImage, YouTubeVideoRedirect
+# research-extra: GoogleMain, CloudflareWeb, gateway.discord.gg, web.telegram.org, drive.google.com, chatgpt.com
+# speedtest-extra: 149.154.167.51, 1.1.1.1

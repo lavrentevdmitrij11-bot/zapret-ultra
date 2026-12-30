@@ -1,6 +1,7 @@
 @echo off
 chcp 65001 > nul
 :: 65001 - UTF-8
+:: (c) 2026 ZAPRET ULTRA contributors | MIT License - see LICENSE.txt | modified build of zapret-discord-youtube
 :: NOT RECOMMENDED
 
 cd /d "%~dp0." 2>nul
@@ -12,6 +13,10 @@ call "%~dp0service.bat" load_user_lists
 call "%~dp0service.bat" preflight
 if errorlevel 1 exit /b 1
 echo:
+
+:: Remember the running strategy: utils\watchdog.ps1 restarts exactly this file
+:: after a failure, and the tray icon shows its name.
+> "%~dp0utils\last_strategy.txt" echo %~nx0
 
 set "BIN=%~dp0bin\"
 set "LISTS=%~dp0lists\"

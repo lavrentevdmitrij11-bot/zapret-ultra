@@ -23,5 +23,11 @@ function quic_upgrade(ctx, desync)
     end
 
     local header = quic_v2_long_header .. payload:sub(6, header_end)
+    -- string.rep с отрицательной длиной вернёт пустую строку, и в сеть ушёл бы
+    -- обрезанный пакет: длинные Connection ID (до 20 байт каждый) делают такой
+    -- заголовок реальным. Ниже 1200 байт QUIC Initial не имеет смысла.
+    if #header >= 1200 then
+        return
+    end
     rawsend_payload_segmented(desync, header .. string.rep("\0", 1200 - #header))
 end

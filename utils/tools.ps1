@@ -46,6 +46,27 @@ function Need-Admin {
 }
 
 # ---------------- DNS over HTTPS ----------------
+# Прежние адреса DNS сохраняются в utils\dns-backup.json. Без этого «doh-off»
+# мог только включить DHCP, а вручную прописанные корпоративные или домашние
+# серверы пропадали навсегда.
+$script:dnsBackup = Join-Path $utils 'dns-backup.json'
+
+function Save-DnsState($adapters) {
+    if (Test-Path -LiteralPath $script:dnsBackup) { return }   # первый снимок - самый ценный
+    try {
+        $state = foreach ($a in $adapters) {
+            $cur = Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue
+            [pscustomobject]@{
+                Index   = $a.ifIndex
+                Name    = $a.Name
+                Servers = @($cur.ServerAddresses)
+            }
+        }
+        $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $script:dnsBackup -Encoding UTF8
+        Ok "Прежние DNS сохранены: $($script:dnsBackup)"
+    } catch { Warn "Не удалось сохранить прежние DNS: $($_.Exception.Message)" }
+}
+
 function Set-DoH([string]$server, [string]$template, [string]$name) {
     Need-Admin
     Write-Host "`n Включаю Secure DNS (DoH): $name ($server)`n" -ForegroundColor Cyan
@@ -53,6 +74,8 @@ function Set-DoH([string]$server, [string]$template, [string]$name) {
     $adapters = Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
                 Where-Object { $_.Status -eq 'Up' }
     if (-not $adapters) { $adapters = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } }
+
+    Save-DnsState $adapters
 
     foreach ($a in $adapters) {
         try {
@@ -84,12 +107,29 @@ function Set-DoH([string]$server, [string]$template, [string]$name) {
 
 function Reset-DNS {
     Need-Admin
-    Write-Host "`n Возвращаю автоматические DNS (DHCP) и отключаю DoH`n" -ForegroundColor Cyan
+    Write-Host "`n Возвращаю прежние DNS и отключаю DoH`n" -ForegroundColor Cyan
+
+    $saved = $null
+    if (Test-Path -LiteralPath $script:dnsBackup) {
+        try { $saved = @(Get-Content -LiteralPath $script:dnsBackup -Raw | ConvertFrom-Json) } catch { $saved = $null }
+    }
+
     $adapters = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' }
     foreach ($a in $adapters) {
-        try { Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses | Out-Null; Ok "DHCP DNS: $($a.Name)" }
+        $prev = $null
+        if ($saved) { $prev = $saved | Where-Object { $_.Index -eq $a.ifIndex } | Select-Object -First 1 }
+        try {
+            if ($prev -and @($prev.Servers).Count -gt 0) {
+                Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses @($prev.Servers) | Out-Null
+                Ok "DNS восстановлен на '$($a.Name)': $(@($prev.Servers) -join ', ')"
+            } else {
+                Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses | Out-Null
+                Ok "DHCP DNS: $($a.Name)"
+            }
+        }
         catch { Err "Не удалось сбросить DNS на '$($a.Name)'" }
     }
+    if ($saved) { Remove-Item -LiteralPath $script:dnsBackup -Force -ErrorAction SilentlyContinue }
     try {
         $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters'
         New-ItemProperty -Path $key -Name 'EnableAutoDoh' -Value 0 -PropertyType DWord -Force | Out-Null
@@ -131,9 +171,20 @@ function Tcp-Default {
     )) {
         & $c[0] $c[1..($c.Length-1)] 2>&1 | Out-Null
     }
-    netsh int ip reset 2>&1 | Out-Null
+    # "netsh int ip reset" сносит статические IP, маршруты и настройки адаптеров.
+    # Для возврата TCP-параметров это не нужно, поэтому спрашиваем явно.
+    Write-Host ''
+    Warn 'Полный сброс стека IP (netsh int ip reset) удалит статические адреса,'
+    Warn 'маршруты и настройки адаптеров. Для отмены тюнинга TCP он НЕ требуется.'
+    $answer = Read-Host ' Выполнить полный сброс стека IP? (y/N)'
+    if ($answer -match '^[YyДд]') {
+        netsh int ip reset 2>&1 | Out-Null
+        Ok 'Стек IP сброшен — нужна перезагрузка'
+    } else {
+        Ok 'Полный сброс пропущен — изменены только параметры TCP'
+    }
     ipconfig /flushdns | Out-Null
-    Ok 'Сетевые настройки сброшены (перезагрузка желательна)'
+    Ok 'Сетевые настройки возвращены к умолчанию'
 }
 
 # ---------------- watchdog ----------------
@@ -160,10 +211,30 @@ function Watchdog-Remove {
     if ($LASTEXITCODE -eq 0) { Ok 'Сторожевой таймер удалён' } else { Warn 'Задача не найдена' }
 }
 
+<#
+    Раньше состояние искалось в выводе schtasks по русским и английским
+    словам - на немецкой или турецкой Windows не находилось ничего.
+    Планировщик доступен через ScheduledTasks: поля там одинаковы везде.
+#>
 function Watchdog-Status {
-    $r = & schtasks /Query /TN $watchdogTask /FO LIST 2>&1
-    if ($LASTEXITCODE -eq 0) { Ok 'Сторожевой таймер активен'; $r | Select-String 'Состояние|Status|Next|Следующее' }
-    else { Warn 'Сторожевой таймер не установлен' }
+    $task = Get-ScheduledTask -TaskName $watchdogTask -ErrorAction SilentlyContinue
+    if (-not $task) {
+        $r = & schtasks /Query /TN $watchdogTask /FO LIST 2>&1
+        if ($LASTEXITCODE -eq 0) { Ok 'Сторожевой таймер активен'; $r | Write-Host }
+        else { Warn 'Сторожевой таймер не установлен' }
+        return
+    }
+    Ok "Сторожевой таймер: $($task.State)"
+    $info = Get-ScheduledTaskInfo -TaskName $watchdogTask -ErrorAction SilentlyContinue
+    if ($info) {
+        Write-Host ("     Последний запуск : {0}" -f $info.LastRunTime) -ForegroundColor DarkGray
+        Write-Host ("     Код последнего   : {0}" -f $info.LastTaskResult) -ForegroundColor DarkGray
+        Write-Host ("     Следующий запуск : {0}" -f $info.NextRunTime) -ForegroundColor DarkGray
+    }
+    $alert = Join-Path $utils 'watchdog-alert.txt'
+    if (Test-Path -LiteralPath $alert) {
+        Warn ("Последняя проблема: " + ((Get-Content -LiteralPath $alert -Raw).Trim()))
+    }
 }
 
 # ---------------- прочее ----------------
@@ -180,7 +251,10 @@ function Show-Status {
     $proc = Get-Process -Name winws2, winws -ErrorAction SilentlyContinue
     if ($proc) { Ok "Процесс: $($proc.Name -join ', ') (PID $($proc.Id -join ','))" } else { Warn 'winws2 не запущен' }
     $wsFile = Join-Path $utils 'youtube_ws.enabled'
-    if (Test-Path $wsFile) { Ok "YouTube WS: $((Get-Content $wsFile) -join ' ')" } else { Warn 'YouTube WS: по умолчанию (ws-disorder)' }
+    if (Test-Path $wsFile) {
+        $wsMode = ((Get-Content $wsFile) -join ' ').Trim()
+        if ($wsMode -match 'disabled') { Warn "YouTube WS: выключен" } else { Ok "YouTube WS: $wsMode" }
+    } else { Warn 'YouTube WS: по умолчанию (ws-disorder)' }
     $doh = netsh dns show encryption 2>&1 | Out-String
     $dohCount = ([regex]::Matches($doh, 'https://')).Count
     if ($dohCount -gt 0) { Ok "DoH-шаблонов зарегистрировано: $dohCount" } else { Warn 'DoH не настроен' }

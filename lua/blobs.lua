@@ -1,5 +1,9 @@
 local log = DLOG or print
 
+-- Каталог всех поставляемых фейков. Штатные стратегии используют часть имён;
+-- остальные (quic_steam*, tls_steam*, tls_5ka, tls_onetrust и прочие) лежат
+-- здесь намеренно: их подставляют вручную в своих стратегиях и через пункт
+-- service.bat "Replace active fakes". Неиспользуемое имя - не ошибка.
 -- шаблон
 local blobs = {
 	ACTIVE_DISCORD   = "ACTIVE_DISCORD_UDP.bin",
@@ -88,9 +92,18 @@ for _, name in ipairs(names) do
     end
 end
 
+-- Один отсутствующий .bin (антивирус унёс в карантин) раньше валил запуск
+-- целиком, даже если выбранная стратегия этот фейк не использует. Теперь
+-- это предупреждение, а ошибка остаётся только для настоящей поломки:
+-- когда не загрузился НИ ОДИН blob, то есть папка bin\ не на месте.
 if #problems > 0 then
-    error("blobs.lua: " .. #problems .. " of " .. #names .. " blobs failed:\n  " ..
-        table.concat(problems, "\n  "), 0)
+    log("blobs.lua: WARNING: " .. #problems .. " of " .. #names .. " blobs failed:\n  " ..
+        table.concat(problems, "\n  "))
+end
+
+if count == 0 then
+    error("blobs.lua: no blobs loaded at all (" .. #names .. " expected).\n" ..
+        "  The bin\\ folder is missing or empty - unpack the whole archive.", 0)
 end
 
 log("blobs.lua: " .. count .. " blobs loaded")

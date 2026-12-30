@@ -129,8 +129,12 @@ def check_versions() -> None:
             continue
         text = ipv4.sub("", read_text(rel))
         hits = set(triple.findall(text))
-        if version not in hits:
-            fail(f"{rel}: нет версии {version}")
+        # Потребитель имеет право не хранить номер вовсе, а читать LOCAL_VERSION
+        # из service.bat: панель так и делает с 2.3.2, и это лучше, чем ещё одна
+        # копия номера, которую забудут обновить.
+        derives = "LOCAL_VERSION" in text
+        if version not in hits and not derives:
+            fail(f"{rel}: нет версии {version} и она не читается из service.bat")
         extra = hits - {version} - allowed.get(rel, set())
         if extra:
             fail(f"{rel}: чужие версии {sorted(extra)} (ожидалась только {version})")
@@ -322,10 +326,21 @@ def check_lnk(rel: str) -> None:
         fail(f"{rel}: в ярлыке нет ни одной строки")
         return
 
+    # Бит RunAsUser (0x2000 в LinkFlags): без него ярлык стартует без прав,
+    # WinDivert не ставит драйвер, и пользователь видит «ничего не произошло».
+    flags = struct.unpack_from("<I", raw, 20)[0]
+    if not flags & 0x2000:
+        fail(f"{rel}: нет флага запуска от администратора (LinkFlags 0x{flags:08X})")
+
     directory = os.path.dirname(rel)
     has_target = False
     for value in strings:
         stripped = value.strip()
+        if re.match(r"^[A-Za-z]:\\|^\\\\", stripped):
+            # Абсолютный путь ломается при переносе папки и при распаковке
+            # архива в другое место. В сборке все ярлыки относительные.
+            fail(f"{rel}: абсолютный путь '{stripped}' — ярлык переживёт только эту папку")
+            continue
         if "\\" in stripped:
             candidate = os.path.normpath(os.path.join(directory, stripped.replace("\\", "/")))
             if os.path.exists(os.path.join(ROOT, candidate)):
@@ -456,8 +471,47 @@ def check_manifest(files: list[str]) -> None:
 
 
 # ---------------------------------------------------------------- 10. гигиена
-DANGEROUS = ("iex ", "Invoke-Expression", "DownloadString", "-EncodedCommand",
+DANGEROUS = ("iex ", "iex(", "Invoke-Expression", "DownloadString", "-EncodedCommand",
              "bitsadmin", "certutil -urlcache", "certutil.exe -urlcache")
+
+# Проверку сертификата отключать нельзя: все замеры сборки решают, «работает ли
+# сайт», и ответ DPI-заглушки с чужим сертификатом не должен считаться успехом.
+# Ловим именно callback, тело которого сводится к безусловному $true. Честная
+# проверка (`$errors -eq 0`, запись причины в переменную) мешать не должна,
+# поэтому тело разбирается со скобками, а не регулярным выражением.
+TLS_CALLBACK = re.compile(
+    r"(?:RemoteCertificateValidationCallback|ServerCertificateCustomValidationCallback)"
+)
+
+
+def _tls_callback_always_true(text: str) -> list[int]:
+    """Номера строк, где callback проверки сертификата всегда возвращает $true."""
+    hits = []
+    for match in TLS_CALLBACK.finditer(text):
+        open_at = text.find("{", match.end(), match.end() + 200)
+        if open_at == -1:
+            continue
+        depth, close_at = 0, -1
+        for i in range(open_at, min(len(text), open_at + 4000)):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    close_at = i
+                    break
+        if close_at == -1:
+            continue
+        body = text[open_at + 1:close_at]
+        body = re.sub(r"#[^\n]*", " ", body)              # комментарии
+        body = re.sub(r"param\s*\([^)]*\)", " ", body, flags=re.I)  # список параметров
+        body = body.replace("return", " ").strip(" \t\r\n;")
+        if body.lower() == "$true":
+            hits.append(text[:match.start()].count("\n") + 1)
+    return hits
+
+# Жёсткое присваивание SecurityProtocol отключает уже разрешённый TLS 1.3.
+TLS_OVERWRITE = re.compile(r"SecurityProtocol\s*=\s*\[Net\.SecurityProtocolType\]::\w+\s*$", re.M)
 
 
 def check_hygiene(files: list[str]) -> None:
@@ -468,6 +522,12 @@ def check_hygiene(files: list[str]) -> None:
         for token in DANGEROUS:
             if token in text:
                 fail(f"{rel}: подозрительная конструкция '{token}'")
+        for line in _tls_callback_always_true(text):
+            fail(f"{rel}:{line}: проверка TLS-сертификата отключена (callback всегда true)")
+        for match in TLS_OVERWRITE.finditer(text):
+            line = text[:match.start()].count("\n") + 1
+            fail(f"{rel}:{line}: SecurityProtocol перезаписан целиком — "
+                 f"добавляйте через -bor, иначе выключается TLS 1.3")
 
 
 def check_no_junk(files: list[str]) -> None:
@@ -495,10 +555,23 @@ def check_release_counts(files: list[str]) -> None:
     публикуется автоматически, поэтому проверять его должен аудит, а не память.
     """
     rel = ".github/release-notes.md"
-    # .github не попадает в манифест, поэтому проверяем файл напрямую.
-    if not os.path.exists(os.path.join(_resolve_root(), rel)):
+    # .github не попадает в манифест, поэтому ищем файл напрямую. В релизном
+    # workflow дерево тега лежит в src/, а сам скрипт и заметки — в ci/, то есть
+    # рядом с этим файлом, а не в ROOT. Раньше проверка там просто молчала.
+    candidates = [
+        os.path.join(ROOT, rel),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), rel),
+    ]
+    env_notes = os.environ.get("RELEASE_NOTES")
+    if env_notes:
+        candidates.insert(0, env_notes)
+
+    path = next((p for p in candidates if os.path.exists(p)), "")
+    if not path:
+        fail(f"{rel}: файл с текстом релиза не найден — числа не проверены")
         return
-    text = read_text(rel)
+    with open(path, "rb") as fh:
+        text = fh.read().decode("utf-8-sig", errors="replace")
 
     real = {
         "bat": sum(1 for f in files if f.lower().endswith(".bat")),

@@ -22,10 +22,11 @@ $root  = Split-Path -Parent $utils
 # ---------- один экземпляр ----------
 # Вторая иконка - это второй хук клавиатуры и второй набор обработчиков.
 # Держим ровно одну.
+$script:trayMutex = $null
 try {
     $script:trayMutex = New-Object System.Threading.Mutex($false, 'Local\ZapretUltraTray')
     if (-not $script:trayMutex.WaitOne(0)) { exit }
-} catch { }
+} catch { $script:trayMutex = $null }
 
 # ---------- глобальная горячая клавиша ----------
 $hkCode = @'
@@ -50,10 +51,14 @@ public class ZapretHotKey : Form
         Size = new System.Drawing.Size(1, 1);
         Show();
     }
+    // Ctrl+Alt+Z может быть уже занят другой программой. Раньше результат
+    // RegisterHotKey не проверялся, и клавиша просто молча не работала.
+    public bool HotKeyOk = false;
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        RegisterHotKey(Handle, 1, 0x0002 | 0x0001, 0x5A); // Ctrl+Alt+Z
+        HotKeyOk = RegisterHotKey(Handle, 1, 0x0002 | 0x0001, 0x5A); // Ctrl+Alt+Z
     }
     protected override void WndProc(ref Message m)
     {
@@ -69,9 +74,21 @@ if (-not ('ZapretHotKey' -as [type])) { Add-Type -TypeDefinition $hkCode -Refere
 function Get-Winws { Get-Process -Name 'winws2','winws' -ErrorAction SilentlyContinue }
 function Get-Svc { Get-Service -Name 'zapret' -ErrorAction SilentlyContinue }
 
+<#
+    Стратегия по умолчанию - та же, что у GUI и START.bat: ULTRA MAX, а если
+    её нет в папке - ULTRA, затем general.bat. Раньше трей молча предлагал
+    general (ULTRA).bat, и три точки входа запускали разные стратегии.
+#>
 function Get-CurrentStrategy {
     $f = Join-Path $utils 'last_strategy.txt'
-    if (Test-Path $f) { return (Get-Content $f -Raw).Trim() }
+    if (Test-Path $f) {
+        $v = ''
+        try { $v = ((Get-Content $f -Raw) -split "`r?`n")[0].Trim() } catch {}
+        if ($v -and (Test-Path -LiteralPath (Join-Path $root $v))) { return $v }
+    }
+    foreach ($pref in @('general (ULTRA MAX).bat', 'general (ULTRA).bat', 'general.bat')) {
+        if (Test-Path -LiteralPath (Join-Path $root $pref)) { return $pref }
+    }
     return 'general (ULTRA).bat'
 }
 
@@ -129,7 +146,7 @@ $script:VerboseTips = $true
 # а перед записью ещё раз проверяем длину.
 function Set-Tip([string]$text) {
     if ($null -eq $text) { $text = 'ZAPRET ULTRA' }
-    if ($text.Length -gt 63) { $text = $text.Substring(0, 63) }
+    if ($text.Length -gt 63) { $text = $text.Substring(0, 60) + '...' }
     $notify.Text = $text
 }
 
@@ -171,7 +188,7 @@ $miRestart.Add_Click({ Restart-Engine; Update-Tip })
 
 $miPick = New-Object Windows.Forms.ToolStripMenuItem 'Выбрать стратегию'
 $strategies = Get-ChildItem -LiteralPath $root -Filter '*.bat' -File |
-    Where-Object { $_.Name -notlike 'service*' -and
+    Where-Object { $_.Name -like 'general*' -and
                    (Select-String -LiteralPath $_.FullName -Pattern '--wf-tcp-out' -Quiet) } | Sort-Object Name
 foreach ($s in $strategies) {
     $item = New-Object Windows.Forms.ToolStripMenuItem $s.Name
@@ -200,7 +217,7 @@ $miGui = New-Object Windows.Forms.ToolStripMenuItem 'Панель (GUI)'
 $miGui.Add_Click({ Start-Process -FilePath (Join-Path $root 'GUI.bat') })
 
 $miExit = New-Object Windows.Forms.ToolStripMenuItem 'Выход'
-$miExit.Add_Click({ $script:running = $false })
+# Обработчик выхода навешивается ниже, после создания цикла сообщений.
 
 [void]$menu.Items.Add($miStatus)
 [void]$menu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
@@ -220,6 +237,9 @@ $notify.Add_MouseDoubleClick({ Start-Process -FilePath (Join-Path $root 'GUI.bat
 
 # ---------- горячая клавиша ----------
 $hk = New-Object ZapretHotKey
+if (-not $hk.HotKeyOk) {
+    Notify 'Ctrl+Alt+Z недоступна' 'Сочетание занято другой программой. Меню трея работает как обычно.' 'Warning'
+}
 $hk.add_Pressed({
     param($id)
     if (Get-Winws) {
@@ -234,16 +254,27 @@ $hk.add_Pressed({
 Update-Tip
 $notify.ShowBalloonTip(3000, 'ZAPRET ULTRA', 'Работает в трее. Ctrl+Alt+Z — вкл/выкл обход. Двойной клик — панель.', [Windows.Forms.ToolTipIcon]::Info)
 
-# ---------- цикл сообщений (нужен для горячей клавиши) ----------
-$script:running = $true
-$tick = 0
-while ($script:running) {
-    [Windows.Forms.Application]::DoEvents()
-    Start-Sleep -Milliseconds 200
-    $tick++
-    if ($tick % 25 -eq 0) { Update-Tip }   # раз в 5 секунд
-}
+<#
+    Раньше здесь крутился while + DoEvents + Start-Sleep: поток просыпался
+    пять раз в секунду, грел процессор и всё равно обрабатывал сообщения с
+    задержкой. Теперь обычный цикл сообщений Windows Forms, а обновление
+    подписи делает таймер.
+#>
+$timer = New-Object Windows.Forms.Timer
+$timer.Interval = 5000
+$timer.Add_Tick({ Update-Tip })
+$timer.Start()
 
-$hk.Unhook()
-$notify.Visible = $false
-$notify.Dispose()
+$miExit.Add_Click({ [Windows.Forms.Application]::ExitThread() })
+
+try {
+    [Windows.Forms.Application]::Run()
+} finally {
+    $timer.Stop()
+    $timer.Dispose()
+    $hk.Unhook()
+    $hk.Dispose()
+    $notify.Visible = $false
+    $notify.Dispose()
+    try { if ($script:trayMutex) { $script:trayMutex.ReleaseMutex(); $script:trayMutex.Dispose() } } catch {}
+}
