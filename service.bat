@@ -2,7 +2,7 @@
 :: (c) 2026 ZAPRET ULTRA contributors. MIT License - see LICENSE.txt. Modified build of zapret-discord-youtube.
 :: Version of this build (ZAPRET ULTRA). Single source of truth: CI checks all
 :: consumers (START.bat, GUI, ULTRA strategies, docs, README) against it.
-set "LOCAL_VERSION=2.4.1"
+set "LOCAL_VERSION=2.4.2"
 :: Version of the Flowseal package this build is based on (its release tag).
 set "BASE_VERSION=2.0.0"
 :: Version of the zapret2 engine in bin\winws2.exe (bol-van releases, vX.Y.Z).
@@ -18,9 +18,9 @@ if "%~1"=="status_zapret" (
 if "%~1"=="check_updates" (
     if defined NO_UPDATE_CHECK exit /b
 
-    :: Detached on purpose: a slow or dead network must not delay the bypass start.
-    :: Path is explicit - "start /b service ..." relied on PATHEXT lookup.
-    :: Soft mode itself no longer clears the window or switches the code page.
+    rem Detached on purpose: a slow or dead network must not delay the bypass start.
+    rem Path is explicit: "start /b service ..." relied on PATHEXT lookup.
+    rem Soft mode itself no longer clears the window or switches the code page.
     if exist "%~dp0utils\check_updates.enabled" (
         start "" /b "%~dp0service.bat" check_updates soft
     )
@@ -323,9 +323,9 @@ for /f "usebackq tokens=*" %%a in ("!selectedFile!") do (
         if "!line:~-1!"==" " set "line=!line:~0,-1!"
 
         set "line=!line:%%BIN%%=.\!"
-        :: Значения, которые уже содержат абсолютную папку сборки (WS-опции),
-        :: для службы переводим в относительные: служба стартует из bin\, а
-        :: кириллица в аргументах sc create не нужна никому.
+        rem Значения с абсолютной папкой сборки - это WS-опции. Для службы
+        rem переводим их в относительные: служба стартует из bin\, а кириллица
+        rem в аргументах sc create не нужна никому.
         set "line=!line:%~dp0=..\!"
         set "line=!line:%%LISTS%%=..\lists\!"
         set "line=!line:%%LUA%%=..\lua\!"
@@ -562,9 +562,9 @@ echo:
 :: Cyrillic path
 powershell -NoProfile -Command "if ('%~dp0' -match '[\u0430-\u044F\u0410-\u042F\u0451\u0401]') { exit 0 } else { exit 1 }"
 if !errorlevel!==0 (
-    :: С версии 2.3 сборка с такими путями работает: все пути в стратегиях абсолютные,
-    :: а переход в рабочий каталог не может прервать запуск. Поэтому это справка,
-    :: а не предупреждение.
+    rem С версии 2.3 сборка с такими путями работает: все пути в стратегиях
+    rem абсолютные, а переход в рабочий каталог не может прервать запуск.
+    rem Поэтому это справка, а не предупреждение.
     call :PrintGreen "[i] The path contains Cyrillic characters - supported since v2.3"
     call :PrintGreen "    If something still fails, move the folder to C:\zapret and retry"
 ) else (

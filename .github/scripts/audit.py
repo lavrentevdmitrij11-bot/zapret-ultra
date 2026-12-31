@@ -153,6 +153,24 @@ def check_bat(rel: str) -> None:
     if raw.startswith(b"\xef\xbb\xbf"):
         fail(f"{rel}: BOM в начале файла — cmd.exe может не выполнить первую строку")
 
+    # Внутри скобочного блока "::" перестаёт быть меткой: cmd пытается выполнить
+    # её как путь и отвечает "The system cannot find the drive specified".
+    # Комментарии внутри if/for пишутся только через rem, и без скобок в тексте -
+    # скобка в комментарии закрывает блок раньше времени.
+    depth = 0
+    for num, line in enumerate(raw.decode("utf-8", errors="replace").splitlines(), 1):
+        stripped = line.strip()
+        if stripped.startswith(")"):
+            depth = max(0, depth - 1)
+        if depth > 0:
+            if stripped.startswith("::"):
+                fail(f"{rel}:{num}: '::' внутри блока if/for — cmd выполнит строку "
+                     f"как команду; внутри блоков только rem")
+            elif re.match(r"(?i)^rem(\s|$)", stripped) and re.search(r"[()]", stripped):
+                fail(f"{rel}:{num}: скобка в rem внутри блока — блок закроется раньше времени")
+        if stripped.endswith("("):
+            depth += 1
+
     # Комментарий - это не текст, а строка, которую cmd всё равно разбирает.
     # "| " делит её на конвейер: левую часть запускает дочерний cmd, где "::"
     # уже не метка, а команда, и пользователь видит "The system cannot find the

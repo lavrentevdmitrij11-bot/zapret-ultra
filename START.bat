@@ -27,7 +27,7 @@ exit /b
 set "ZAPRET_ADMIN_OK=1"
 
 cd /d "%~dp0"
-title ZAPRET ULTRA 2.4.1
+title ZAPRET ULTRA 2.4.2
 
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\tools.ps1" -Action"
 set "NET=powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\net-autostart.ps1" -Action"
@@ -68,7 +68,7 @@ echo     ███╔╝ ███████║██████╔╝██�
 echo    ███╔╝  ██╔══██║██╔═══╝ ██╔══██╗██╔══╝     ██║
 echo   ███████╗██║  ██║██║     ██║  ██║███████╗   ██║
 echo   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝╚══════╝   ╚═╝   U L T R A
-echo   2.4.1  ·  обход DPI для YouTube и Discord  ·  MIT
+echo   2.4.2  ·  обход DPI для YouTube и Discord  ·  MIT
 echo   ----------------------------------------
 :: Сторож работает в сеансе 0, его окно с сообщением пользователь не видит,
 :: поэтому о своём провале он оставляет файл, а меню его показывает один раз.
